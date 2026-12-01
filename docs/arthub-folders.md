@@ -14,6 +14,6 @@
 
 - `tests/arthub-folders.test.mjs`：完整分页、精确匹配、大小写回退、同名路径、无结果、权限、分页变化、配置验证及结果 ID 限制。
 - `tests/arthub-folders-electron.test.mjs`：真实 Electron 下入口和连接表单、小窗口、Token 清空、模拟查询结果展示、失效查询及 Esc。查询结果使用测试夹具，不代表真实 ArtHub 返回。
-- 截图位于 `artifacts/arthub-folders/`；带 `fixture` 的文件是模拟数据。
+- 截图位于 `.local/artifacts/arthub-folders/`；带 `fixture` 的文件是模拟数据。
 
 本次不更新版本号或发布安装包。

@@ -64,8 +64,25 @@ function sanitizeRow(value, rowIndex) {
   };
 }
 
+export function stripObjectNameMetadata(value) {
+  // Only remove the leading report header, never dates or estimates in the task itself.
+  const text = String(value ?? "").trim();
+  const month = "(?:0?[1-9]|1[0-2])";
+  const day = "(?:0?[1-9]|[12]\\d|3[01])(?!\\d)";
+  const year = "(?:\\d{4}\\s*[年/.-]\\s*)?";
+  const date = new RegExp(`^${year}${month}\\s*[月/.-]\\s*${day}日?(?:\\s*[-–—~～至]\\s*(?:${year}${month}\\s*[月/.-]\\s*)?${day}日?)?\\s*`);
+  const dateMatch = text.match(date);
+  const tail = dateMatch ? text.slice(dateMatch[0].length) : text;
+  const hasReportHeader = /^(?:[（(]\s*S[123](?:\s*\/\s*S?[123])*\s*[）)]|\d+(?:\.\d+)?\s*人\s*[天日]|【)/i.test(tail);
+  const withoutDate = dateMatch && hasReportHeader ? tail : text;
+  return withoutDate.replace(/^(\s*(?:[（(]\s*S[123](?:\s*\/\s*S?[123])*\s*[）)]\s*)?)\d+(?:\.\d+)?\s*人\s*[天日]\s*/i, "$1").trim();
+}
+
 function validateRequest(payload) {
   if (!isPlainRecord(payload)) throw new DesktopError("DAILY_REPORT_REQUEST_INVALID", "日报导出请求无效");
+  if (payload.stripNameMetadata !== undefined && typeof payload.stripNameMetadata !== "boolean") {
+    throw new DesktopError("DAILY_REPORT_REQUEST_INVALID", "物件名称导出选项无效");
+  }
   const year = Number(payload.year);
   const month = Number(payload.month);
   if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new DesktopError("DAILY_REPORT_REQUEST_INVALID", "目标年份无效");
@@ -77,7 +94,11 @@ function validateRequest(payload) {
     year,
     month,
     producer: requiredText(payload.producer, "制作人员", 0),
-    rows: payload.rows.map(sanitizeRow),
+    rows: payload.rows.map((value, index) => {
+      const row = sanitizeRow(value, index);
+      if (payload.stripNameMetadata !== false) row.objectName = requiredText(stripObjectNameMetadata(row.objectName), "物件名称（去掉日期和人天后）", index);
+      return row;
+    }),
   };
 }
 

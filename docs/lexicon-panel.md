@@ -17,4 +17,4 @@ node --test --test-concurrency=1 tests/lexicon-data.test.mjs tests/lexicon-panel
 npm.cmd test
 ```
 
-覆盖本地释义、中文和别名搜索、完整索引、词条追加移除、当前图片联动、三种显示模式、面板互斥、Esc、滚动恢复、玻璃材质、按钮动效、减少动态效果、小窗口、保存重启恢复及删除目标后的状态。界面截图输出在 `artifacts/lexicon-panel/`。本次不更新版本号或自动发布。
+覆盖本地释义、中文和别名搜索、完整索引、词条追加移除、当前图片联动、三种显示模式、面板互斥、Esc、滚动恢复、玻璃材质、按钮动效、减少动态效果、小窗口、保存重启恢复及删除目标后的状态。界面截图输出在 `.local/artifacts/lexicon-panel/`。本次不更新版本号或自动发布。

@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import generatedConfig from "../build/generated/test-secrets-key.mjs";
+import generatedConfig from "../.local/build/test-secrets-key.mjs";
 import { loadTestSecrets } from "../desktop/services/test-secrets.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const generatedDirectory = path.join(projectRoot, "build", "generated");
+const generatedDirectory = path.join(projectRoot, ".local", "build");
 const payload = await loadTestSecrets({ config: generatedConfig, resourcesPath: generatedDirectory });
 const plaintextNeedles = [
   payload?.ai?.apiKey,
@@ -75,7 +75,7 @@ if (sourcePlaintextHits.length) {
 }
 
 for (const channel of ["test", "prod"]) {
-  const root = path.join(projectRoot, "artifacts", channel);
+  const root = path.join(projectRoot, ".local/artifacts", channel);
   const files = walk(root);
   const plaintextHits = files.filter((filePath) => containsAny(filePath, plaintextNeedles));
   if (plaintextHits.length) {

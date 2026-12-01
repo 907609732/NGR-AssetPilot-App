@@ -15,12 +15,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     env:
-      npm_config_cache: ${{ github.workspace }}\.cache\npm
-      ELECTRON_CACHE: ${{ github.workspace }}\.cache\electron
-      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.cache\electron-builder
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.cache\ms-playwright
-      TEMP: ${{ github.workspace }}\.tmp
-      TMP: ${{ github.workspace }}\.tmp
+      npm_config_cache: ${{ github.workspace }}\.local/cache\npm
+      ELECTRON_CACHE: ${{ github.workspace }}\.local/cache\electron
+      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.local/cache\electron-builder
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.local/cache\ms-playwright
+      TEMP: ${{ github.workspace }}\.local\tmp
+      TMP: ${{ github.workspace }}\.local\tmp
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -31,7 +31,7 @@ jobs:
           cache: npm
       - name: Prepare project-local directories
         shell: pwsh
-        run: New-Item -ItemType Directory -Force .cache/npm,.cache/electron,.cache/electron-builder,.cache/ms-playwright,.tmp,logs | Out-Null
+        run: New-Item -ItemType Directory -Force .local/cache/npm,.local/cache/electron,.local/cache/electron-builder,.local/cache/ms-playwright,.local/tmp,.local/logs | Out-Null
       - name: Install exact dependencies
         run: npm ci
       - name: Verify environment and tests

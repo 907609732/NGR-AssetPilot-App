@@ -6,9 +6,9 @@ import { _electron as electron } from "playwright";
 
 test("长列表可在底部勾选删除，记录热区与开机启动系统接口可用", { timeout: 120_000 }, async () => {
   const root = path.resolve(import.meta.dirname, "..");
-  fs.mkdirSync(path.join(root, ".tmp"), { recursive: true });
-  const dir = fs.mkdtempSync(path.join(root, ".tmp", "selection-ui-"));
-  const evidence = path.join(root, "artifacts", "selection-actions");
+  fs.mkdirSync(path.join(root, ".local/tmp"), { recursive: true });
+  const dir = fs.mkdtempSync(path.join(root, ".local/tmp", "selection-ui-"));
+  const evidence = path.join(root, ".local/artifacts", "selection-actions");
   fs.mkdirSync(evidence, { recursive: true });
   const app = await electron.launch({ args: [path.join(root, "desktop/main/index.mjs")], cwd: root,
     env: { ...process.env, NGR_E2E_USER_DATA: path.join(dir, "UserData"), ELECTRON_ENABLE_LOGGING: "0" } });

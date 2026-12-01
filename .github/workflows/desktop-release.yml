@@ -17,12 +17,12 @@ jobs:
       contents: write
     timeout-minutes: 60
     env:
-      npm_config_cache: ${{ github.workspace }}\.cache\npm
-      ELECTRON_CACHE: ${{ github.workspace }}\.cache\electron
-      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.cache\electron-builder
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.cache\ms-playwright
-      TEMP: ${{ github.workspace }}\.tmp
-      TMP: ${{ github.workspace }}\.tmp
+      npm_config_cache: ${{ github.workspace }}\.local/cache\npm
+      ELECTRON_CACHE: ${{ github.workspace }}\.local/cache\electron
+      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.local/cache\electron-builder
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}\.local/cache\ms-playwright
+      TEMP: ${{ github.workspace }}\.local\tmp
+      TMP: ${{ github.workspace }}\.local\tmp
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
       NGR_BAIDU_CFC_ENDPOINT: ${{ vars.NGR_BAIDU_CFC_ENDPOINT }}
       WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
@@ -45,7 +45,7 @@ jobs:
           }
       - name: Prepare project-local directories
         shell: pwsh
-        run: New-Item -ItemType Directory -Force .cache/npm,.cache/electron,.cache/electron-builder,.cache/ms-playwright,.tmp,logs | Out-Null
+        run: New-Item -ItemType Directory -Force .local/cache/npm,.local/cache/electron,.local/cache/electron-builder,.local/cache/ms-playwright,.local/tmp,.local/logs | Out-Null
       - name: Install exact dependencies
         run: npm ci
       - name: Verify managed cloud translation
@@ -61,24 +61,25 @@ jobs:
       - name: Upload production build artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
+          include-hidden-files: true
           name: NGR-AssetPilot-Production-Windows-x64
           path: |
-            artifacts/prod/*.exe
-            artifacts/prod/*.blockmap
-            artifacts/prod/latest.yml
-            artifacts/prod/*-SHA256SUMS.txt
-            artifacts/prod/*-sbom.cdx.json
-            artifacts/prod/*-build-manifest.json
-            artifacts/prod/extension-report.json
-            artifacts/prod/extension-release-notes.md
+            .local/artifacts/prod/*.exe
+            .local/artifacts/prod/*.blockmap
+            .local/artifacts/prod/latest.yml
+            .local/artifacts/prod/*-SHA256SUMS.txt
+            .local/artifacts/prod/*-sbom.cdx.json
+            .local/artifacts/prod/*-build-manifest.json
+            .local/artifacts/prod/extension-report.json
+            .local/artifacts/prod/extension-release-notes.md
           if-no-files-found: error
       - name: Append extension versions to release notes
         shell: pwsh
         run: |
           $releaseVersion = node -p "require('./package.json').version"
           $releaseNotes = Get-Content -LiteralPath "docs/releases/v$releaseVersion.md" -Raw
-          $extensionNotes = Get-Content -LiteralPath 'artifacts/prod/extension-release-notes.md' -Raw
-          "$releaseNotes`n`n$extensionNotes" | Set-Content -LiteralPath '.tmp/production-release-notes.md' -Encoding utf8
+          $extensionNotes = Get-Content -LiteralPath '.local/artifacts/prod/extension-release-notes.md' -Raw
+          "$releaseNotes`n`n$extensionNotes" | Set-Content -LiteralPath '.local/tmp/production-release-notes.md' -Encoding utf8
           $extensionNotes | Out-File -LiteralPath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - name: Publish GitHub Release for tag
         if: startsWith(github.ref, 'refs/tags/')
@@ -87,13 +88,13 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: false
-          body_path: .tmp/production-release-notes.md
+          body_path: .local/tmp/production-release-notes.md
           files: |
-            artifacts/prod/*.exe
-            artifacts/prod/*.blockmap
-            artifacts/prod/latest.yml
-            artifacts/prod/*-SHA256SUMS.txt
-            artifacts/prod/*-sbom.cdx.json
-            artifacts/prod/*-build-manifest.json
-            artifacts/prod/extension-report.json
-            artifacts/prod/extension-release-notes.md
+            .local/artifacts/prod/*.exe
+            .local/artifacts/prod/*.blockmap
+            .local/artifacts/prod/latest.yml
+            .local/artifacts/prod/*-SHA256SUMS.txt
+            .local/artifacts/prod/*-sbom.cdx.json
+            .local/artifacts/prod/*-build-manifest.json
+            .local/artifacts/prod/extension-report.json
+            .local/artifacts/prod/extension-release-notes.md

@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const executablePath = path.join(projectRoot, "artifacts", "test", "win-unpacked", "NGR AssetPilot TEST.exe");
-const imageBytes = fs.readFileSync(path.join(projectRoot, "build", "icon.png"));
+const executablePath = path.join(projectRoot, ".local/artifacts", "test", "win-unpacked", "NGR AssetPilot TEST.exe");
+const imageBytes = fs.readFileSync(path.join(projectRoot, "app/UI/brand", "icon.png"));
 const marker = `codex_workflow_${Date.now()}`;
 const inputName = `${marker}.png`;
 
@@ -91,7 +91,7 @@ let finalBaseName;
     });
     exportedName = capturedDownload.name;
     const archiveBytes = Buffer.from(capturedDownload.bytes);
-    const exportOutputDirectory = path.join(projectRoot, ".tmp", "workflow-exports");
+    const exportOutputDirectory = path.join(projectRoot, ".local/tmp", "workflow-exports");
     fs.mkdirSync(exportOutputDirectory, { recursive: true });
     fs.writeFileSync(path.join(exportOutputDirectory, exportedName), archiveBytes);
     const archive = await window.evaluate((bytes) => {

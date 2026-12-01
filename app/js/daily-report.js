@@ -353,6 +353,7 @@
         year: state.year,
         month: Number(state.month || new Date().getMonth() + 1),
         producer: collectDefaults().producer,
+        stripNameMetadata: elements.stripNameMetadata.checked,
         rows: state.rows,
       });
       if (result?.canceled) {
@@ -437,6 +438,7 @@
       defaultMethod: byId("dailyReportDefaultMethod"), defaultProducer: byId("dailyReportDefaultProducer"),
       summary: byId("dailyReportSummary"), issues: byId("dailyReportIssues"), tableHead: byId("dailyReportTableHead"),
       tableBody: byId("dailyReportTableBody"), copy: byId("dailyReportCopy"), export: byId("dailyReportExport"),
+      stripNameMetadata: byId("dailyReportStripNameMetadata"),
       redistribute: byId("dailyReportRedistribute"), status: byId("dailyReportStatus"),
       categoryFilter: byId("dailyReportCategoryFilter"), levelFilter: byId("dailyReportLevelFilter"),
       dateFilter: byId("dailyReportDateFilter"), search: byId("dailyReportSearch"),

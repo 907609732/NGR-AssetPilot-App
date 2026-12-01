@@ -17,8 +17,8 @@ const routeMode = ["system", "direct", "compare"].includes(process.env.NGR_DIAGN
   ? process.env.NGR_DIAGNOSTICS_ROUTE
   : "system";
 
-fs.mkdirSync(path.join(projectRoot, ".tmp"), { recursive: true });
-const runRoot = fs.mkdtempSync(path.join(projectRoot, ".tmp", "verify-network-diagnostics-"));
+fs.mkdirSync(path.join(projectRoot, ".local/tmp"), { recursive: true });
+const runRoot = fs.mkdtempSync(path.join(projectRoot, ".local/tmp", "verify-network-diagnostics-"));
 const electronApp = await electron.launch({
   args: [appEntry],
   cwd: projectRoot,

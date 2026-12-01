@@ -7,7 +7,7 @@ import { _electron as electron } from "playwright";
 import releasePolicyFor from "../build/release-policy.cjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const runRoot = path.join(projectRoot, ".tmp", `packaged-smoke-${Date.now()}`);
+const runRoot = path.join(projectRoot, ".local/tmp", `packaged-smoke-${Date.now()}`);
 const packageJson = JSON.parse(fs.readFileSync(path.join(projectRoot, "package.json"), "utf8"));
 const allTargets = [
   { edition: "prod", product: "NGR AssetPilot", executable: "NGR AssetPilot.exe", artifact: null, badge: null },
@@ -19,7 +19,7 @@ const targets = requestedEdition ? allTargets.filter(({ edition }) => edition ==
 assert.ok(targets.length > 0, "请指定 prod、dev 或 test");
 
 async function verifyTarget(target) {
-  const executablePath = path.join(projectRoot, "artifacts", target.edition, "win-unpacked", target.executable);
+  const executablePath = path.join(projectRoot, ".local/artifacts", target.edition, "win-unpacked", target.executable);
   const userDataPath = path.join(runRoot, target.edition, "UserData");
   assert.equal(fs.existsSync(executablePath), true, `缺少 ${target.product} 可执行文件`);
   fs.mkdirSync(userDataPath, { recursive: true });
@@ -91,7 +91,7 @@ async function verifyTarget(target) {
     await window.locator("#figmaGuideUseTab").click();
     assert.equal(await window.locator("#figmaVariantsTutorial").isVisible(), true);
     assert.equal(await window.locator("#figmaVariantsInstallTutorial").isVisible(), false);
-    await window.screenshot({ path: path.join(projectRoot, "artifacts", target.edition, "figma-tutorial-verification.png") });
+    await window.screenshot({ path: path.join(projectRoot, ".local/artifacts", target.edition, "figma-tutorial-verification.png") });
     await window.locator("#figmaGuideHelpTab").click();
     assert.equal(await window.locator(".figma-guide-video:visible").count(), 0);
     await window.locator("#figmaGuideInstallTab").click();
@@ -137,7 +137,7 @@ async function verifyTarget(target) {
       await window.waitForFunction(() => document.querySelector("#generalSettingsView .settings-tabs"));
       await window.locator("#rulesEntry").click();
       await window.waitForFunction(() => document.getElementById("keepAwakeStatus").textContent.includes("待命"));
-      await window.screenshot({ path: path.join(projectRoot, "artifacts", target.edition, "keep-awake-verification.png") });
+      await window.screenshot({ path: path.join(projectRoot, ".local/artifacts", target.edition, "keep-awake-verification.png") });
     } finally {
       const stopped = await window.evaluate(() => window.ngrDesktop.keepAwake.setSettings({ enabled: false, mode: "system" }));
       assert.equal(stopped.systemActive, false);
@@ -158,24 +158,24 @@ async function verifyTarget(target) {
 
     let portableBytes = null;
     if (target.artifact) {
-      const portablePath = path.join(projectRoot, "artifacts", target.edition, target.artifact);
+      const portablePath = path.join(projectRoot, ".local/artifacts", target.edition, target.artifact);
       const portableStats = fs.statSync(portablePath);
       assert.ok(portableStats.size > 10 * 1024 * 1024, `${target.product} 便携包大小异常`);
       portableBytes = portableStats.size;
     }
 
     if (target.edition === "prod") {
-      const resourcesPath = path.join(projectRoot, "artifacts", "prod", "win-unpacked", "resources");
+      const resourcesPath = path.join(projectRoot, ".local/artifacts", "prod", "win-unpacked", "resources");
       const appUpdate = fs.readFileSync(path.join(resourcesPath, "app-update.yml"), "utf8");
       assert.match(appUpdate, /^provider:\s*github$/m);
       assert.match(appUpdate, /^owner:\s*['\"]?907609732['\"]?$/m);
       assert.match(appUpdate, /^repo:\s*NGR-AssetPilot-App$/m);
       assert.match(appUpdate, /^channel:\s*latest$/m);
 
-      const latestPath = path.join(projectRoot, "artifacts", "prod", "latest.yml");
+      const latestPath = path.join(projectRoot, ".local/artifacts", "prod", "latest.yml");
       const latest = fs.readFileSync(latestPath, "utf8");
       const installerName = `NGR-AssetPilot-${packageJson.version}-Setup-x64.exe`;
-      const installerPath = path.join(projectRoot, "artifacts", "prod", installerName);
+      const installerPath = path.join(projectRoot, ".local/artifacts", "prod", installerName);
       const installerSize = fs.statSync(installerPath).size;
       const installerSha512 = crypto.createHash("sha512").update(fs.readFileSync(installerPath)).digest("base64");
       assert.match(latest, new RegExp(`^version:\\s*${packageJson.version.replaceAll(".", "\\.")}$`, "m"));

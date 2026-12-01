@@ -9,6 +9,8 @@ module.exports = Object.freeze({
   keepAwakeGet: "ngr:keep-awake:get",
   autoStartGet: "ngr:auto-start:get",
   autoStartSet: "ngr:auto-start:set",
+  dailyActiveGet: "ngr:daily-active:get",
+  dailyActiveSet: "ngr:daily-active:set",
   keepAwakeSet: "ngr:keep-awake:set",
   credentialsGetStatus: "ngr:credentials:get-status",
   providersList: "ngr:providers:list",

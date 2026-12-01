@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NGR AssetPilot · 日活统计</title>
+  <link rel="stylesheet" href="/dashboard.css" />
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="page-head">
+      <div><p class="eyebrow">NGR ASSETPILOT <span>管理端</span></p><h1>每天有多少人在使用</h1><p class="muted">按设备去重 · 北京时间 · Cloudflare Workers + D1</p></div>
+      <button id="logout" type="button" hidden>退出查看</button>
+    </header>
+    <section id="login-panel" class="panel login-panel">
+      <div class="lock" aria-hidden="true">▣</div><h2>查看日活统计</h2>
+      <p class="muted">输入管理员口令。统计数据仅对管理员开放。</p>
+      <form id="login-form"><label for="admin-token">管理员口令</label><div class="login-row"><input id="admin-token" type="password" autocomplete="off" required maxlength="200" /><button class="primary" id="login-button" type="submit">进入统计</button></div></form>
+      <p id="login-status" role="status" aria-live="polite"></p>
+    </section>
+    <div id="stats-panel" hidden>
+      <section class="metrics" aria-label="日活概况">
+        <article class="panel"><p>今日使用人数</p><strong id="today-active">—</strong><span>去重设备</span></article>
+        <article class="panel"><p>昨日使用人数</p><strong id="yesterday-active">—</strong><span>去重设备</span></article>
+        <article class="panel"><p>所选期间日均</p><strong id="average-active">—</strong><span>去重设备 / 天</span></article>
+      </section>
+      <section class="panel trend-panel">
+        <div class="section-head"><div><h2>每日使用趋势</h2><p id="range-caption" class="muted"></p></div><div class="controls"><label for="days">查看范围</label><select id="days"><option value="7">近 7 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option></select><button id="refresh" type="button">刷新</button></div></div>
+        <p id="stats-status" role="status" aria-live="polite"></p>
+        <div id="chart" class="chart" role="img" aria-label="每日活跃设备数柱状图"></div>
+        <p id="empty-note" class="empty-note" hidden>还没有日活数据。用户升级到含统计功能的版本并联网使用后，这里会出现数据。</p>
+      </section>
+      <div class="detail-grid">
+        <section class="panel"><div class="section-head"><h2>每日明细</h2><button id="export" type="button">导出 CSV</button></div><div class="table-scroll"><table><thead><tr><th scope="col">日期</th><th scope="col">使用人数（设备）</th></tr></thead><tbody id="daily-rows"></tbody></table></div></section>
+        <section class="panel"><h2>版本使用分布</h2><p class="muted">所选期间累计设备天；同一设备使用两天计 2。</p><div id="version-rows" class="versions"></div></section>
+      </div>
+      <footer><p>统计口径：同一设备每天多次打开只计一次，隐藏在托盘不产生新一天的日活。离线记录在 7 天内联网后补报。</p><p>没有账户登录，人数以活跃设备数近似；清除软件数据或重装系统后可能被视为新设备。旧版使用情况无法补统计。</p><p id="updated-at"></p></footer>
+    </div>
+  </main>
+</body>
+</html>

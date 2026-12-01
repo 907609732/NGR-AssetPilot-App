@@ -52,16 +52,16 @@ const windowsTargets = edition === "prod"
     ];
 const extraResources = [
   {
-    from: path.join(projectRoot, "build", "icon.ico"),
+    from: path.join(projectRoot, "app/UI/brand", "icon.ico"),
     to: "tray-icon.ico",
   },
   {
-    from: path.join(projectRoot, "build", "generated", "offline-translation"),
+    from: path.join(projectRoot, ".local", "build", "offline-translation"),
     to: "offline-translation",
     filter: ["**/*"],
   },
 ];
-const managedProviderConfigPath = path.join(projectRoot, "build", "generated", "managed-provider-config.json");
+const managedProviderConfigPath = path.join(projectRoot, ".local", "build", "managed-provider-config.json");
 if (!releasePolicy.offlineTranslationOnly && fs.existsSync(managedProviderConfigPath)) {
   extraResources.push({
     from: managedProviderConfigPath,
@@ -96,16 +96,18 @@ module.exports = {
   directories: {
     app: projectRoot,
     buildResources: path.join(projectRoot, "build"),
-    output: path.join(projectRoot, "artifacts", edition),
+    output: path.join(projectRoot, ".local/artifacts", edition),
   },
   files: [
     "desktop/**/*",
     "app/**/*",
+    "!app/UI/design/**/*",
+    "!app/UI/presentations/**/*",
     "package.json",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
     "!app/API配置文件/**/*",
-    "!build/generated/**/*",
+    "!.local/build/**/*",
     "!desktop/services/test-secrets.mjs",
     "!node_modules/onnxruntime-web/**/*",
     "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**/*",
@@ -118,7 +120,7 @@ module.exports = {
   ],
   extraResources,
   win: {
-    icon: path.join(projectRoot, "build", "icon.ico"),
+    icon: path.join(projectRoot, "app/UI/brand", "icon.ico"),
     target: windowsTargets,
     verifyUpdateCodeSignature: edition === "prod" && !releasePolicy.unsigned,
     legalTrademarks: productName,

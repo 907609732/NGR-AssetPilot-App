@@ -7,7 +7,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import ExcelJS from "exceljs";
 
-import { createDailyReportWorkbookBuffer, DailyReportExportService } from "../desktop/services/daily-report-export.mjs";
+import { createDailyReportWorkbookBuffer, DailyReportExportService, stripObjectNameMetadata } from "../desktop/services/daily-report-export.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const coreSource = await readFile(path.join(projectRoot, "app/js/daily-report-core.js"), "utf8");
@@ -127,12 +127,41 @@ test("Excel 导出保留真实日期、数值、完整表头和八月样本列�
   assert.equal(sheet.getRow(2).height, 80);
   assert.equal(sheet.getCell("A1").fill.type, "pattern");
   assert.equal(sheet.getCell("A1").fill.pattern, "none");
-  assert.equal(sheet.getCell("A2").value, parsed.rows[0].objectName);
+  assert.equal(sheet.getCell("A2").value, "（S2）【商业化】任务");
+  assert.equal(parsed.rows[0].objectName, "8/1（S2）1人天【商业化】任务");
   assert.ok(sheet.getCell("C2").value instanceof Date);
   assert.equal(sheet.getCell("C2").numFmt, "yyyy/m/d");
   assert.equal(sheet.getCell("K2").value, 1);
   assert.equal(sheet.getCell("K2").numFmt, undefined);
   assert.equal(sheet.autoFilter, "A1:L2");
+});
+
+test("物件名称清理只去掉开头日期和人天，保留等级及任务内容中的日期数字", () => {
+  for (const prefix of ["9/1", "9.1", "9/29-9/30", "9/29-30", "12/31-1/2", "2026-09-01", "2026年9月1日"]) {
+    assert.equal(stripObjectNameMetadata(`${prefix}（S2）1.5人天【商业化】任务`), "（S2）【商业化】任务");
+  }
+  assert.equal(stripObjectNameMetadata("（S1/S2）0.5人日【运营活动】任务"), "（S1/S2）【运营活动】任务");
+  assert.equal(stripObjectNameMetadata("9/1（S2）1人天【运营活动】10/1上线（预估2人天）ACE 2V"), "（S2）【运营活动】10/1上线（预估2人天）ACE 2V");
+  assert.equal(stripObjectNameMetadata("【运营活动】10/1上线"), "【运营活动】10/1上线");
+  assert.equal(stripObjectNameMetadata("1-2个按钮的状态调整"), "1-2个按钮的状态调整");
+  assert.equal(stripObjectNameMetadata("3.1版本切图"), "3.1版本切图");
+});
+
+test("取消名称清理时 Excel 保留原名，默认清理不修改原始行及其他列", async () => {
+  const parsed = core.parseDailyReport(`9/29-9/30（S2）2人天【商业化】任务\n共计2人天任务`, { year: 2026 });
+  const payload = { year: 2026, month: 9, producer: "陈月财", rows: JSON.parse(JSON.stringify(parsed.rows)) };
+  const before = JSON.stringify(payload);
+  for (const stripNameMetadata of [true, false]) {
+    const { buffer } = await createDailyReportWorkbookBuffer({ ...payload, stripNameMetadata });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer);
+    const sheet = workbook.getWorksheet("Sheet1");
+    assert.equal(sheet.getCell("A2").value, stripNameMetadata ? "（S2）【商业化】任务" : payload.rows[0].objectName);
+    assert.equal(sheet.getCell("K2").value, 2);
+    assert.equal(sheet.getCell("C2").value.toISOString().slice(0, 10), "2026-09-30");
+    assert.equal(JSON.stringify(payload), before);
+  }
+  await assert.rejects(() => createDailyReportWorkbookBuffer({ ...payload, stripNameMetadata: "false" }), { code: "DAILY_REPORT_REQUEST_INVALID" });
 });
 
 test("导出服务只返回文件名并支持取消保存", async () => {

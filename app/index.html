@@ -6,6 +6,7 @@
     <title>NGR AssetPilot｜AI资源领航</title>
     <link rel="stylesheet" href="styles.css?v=V3.0.18" />
     <link rel="stylesheet" href="tutorials/figma-guide.css?v=V3.0.18" />
+    <link rel="stylesheet" href="tutorials/tutorial-center-context.css?v=V3.0.18" />
   </head>
   <body>
     <div id="app">
@@ -154,6 +155,7 @@
               </div>
               <div class="daily-report-footer-actions">
                 <span id="dailyReportStatus">尚未解析</span>
+                <label class="daily-report-export-option" title="仅清理导出 Excel 的物件名称，不修改原始日报、日期列或工作量列。"><input id="dailyReportStripNameMetadata" type="checkbox" checked /> 去掉物件名称中的日期和人天</label>
                 <button class="ghost-action" id="dailyReportCopy" type="button" disabled>复制表格</button>
                 <button class="primary-action" id="dailyReportExport" type="button" disabled>导出 Excel</button>
               </div>
@@ -169,6 +171,13 @@
             </div>
           </div>
           <div class="general-settings-grid">
+            <section class="knowledge-panel" aria-labelledby="dailyActiveTitle">
+              <div class="section-head compact-head">
+                <div><h2 id="dailyActiveTitle">匿名使用统计</h2><p>按北京时间统计每天实际打开软件的设备数。同一设备每天只计一次；不收集姓名、图片、文件路径或操作内容。</p></div>
+                <label class="keep-awake-switch"><input id="dailyActiveEnabled" type="checkbox" role="switch" disabled /> 参与匿名日活统计</label>
+              </div>
+              <p id="dailyActiveStatus" role="status" aria-live="polite">正在读取统计设置…</p>
+            </section>
             <section class="knowledge-panel" aria-labelledby="autoStartTitle">
               <div class="section-head compact-head">
                 <div><h2 id="autoStartTitle">开机自启动</h2><p>默认关闭。开启后，登录 Windows 时自动打开软件。</p></div>
@@ -1667,7 +1676,7 @@
             <button class="settings-button" id="tutorialClose" type="button" aria-label="关闭教程" title="关闭教程">×</button>
           </div>
           <div class="tutorial-stage">
-            <img id="tutorialImage" src="assets/tutorials/detection/slide-01.png" alt="UI切图检测教程第 1 页" />
+            <img id="tutorialImage" src="UI/tutorials/detection/slide-01.png" alt="UI切图检测教程第 1 页" />
           </div>
           <div class="tutorial-actions">
             <button id="tutorialPrev" class="ghost-action" type="button">上一页</button>
@@ -1687,29 +1696,34 @@
             <div>
               <div class="tutorial-center-eyebrow"><span id="tutorialCenterVersion">适用于当前版本</span><span>软件内置教程</span></div>
               <h2 id="tutorialCenterTitle">NGR AssetPilot 使用教程</h2>
-              <p>选择你要使用的功能，跟着步骤操作即可。</p>
+              <p id="tutorialCenterSubtitle">先选一个模块，再查看这个模块的视频和图文教程。</p>
             </div>
             <button class="settings-button" id="tutorialCenterClose" type="button" aria-label="关闭使用教程" title="关闭">×</button>
           </header>
           <div class="tutorial-center-toolbar">
+            <button id="tutorialCenterBack" type="button" hidden>← 全部教程</button>
             <label class="tutorial-center-search">
               <span aria-hidden="true">⌕</span>
               <input id="tutorialCenterSearch" type="search" placeholder="搜索功能，例如：批量命名、翻译、防止息屏" autocomplete="off" />
             </label>
             <button class="primary-action" id="tutorialCenterQuickTour" type="button">开始新手引导</button>
           </div>
-          <div class="tutorial-center-layout">
+          <div class="tutorial-center-layout is-directory">
             <nav class="tutorial-center-nav" id="tutorialCenterNav" aria-label="教程模块"></nav>
             <article class="tutorial-center-content" id="tutorialCenterContent" tabindex="0"></article>
           </div>
           <footer class="tutorial-center-footer">
             <span id="tutorialCenterStatus" role="status" aria-live="polite"></span>
-            <span>教程随软件版本一起更新，无需打开浏览器。</span>
+            <span>图文可离线查看，视频需要联网。</span>
           </footer>
         </section>
       </div>
     </div>
 
+    <dialog id="tutorialCenterImageDialog" class="tutorial-center-image-dialog" aria-label="图文教程图片放大">
+      <div><strong id="tutorialCenterImageTitle"></strong><button id="tutorialCenterImageClose" type="button" aria-label="关闭图文放大">×</button></div>
+      <img id="tutorialCenterImage" alt="" />
+    </dialog>
     <dialog id="figmaGuideImageDialog" class="figma-guide-image-dialog" aria-label="教程图片放大查看">
       <div><strong id="figmaGuideImageTitle"></strong><button id="figmaGuideImageClose" class="ghost-action" type="button" aria-label="关闭放大图片">×</button></div>
       <img id="figmaGuideImage" alt="" />
@@ -1755,6 +1769,7 @@
     <script src="js/daily-report.js?v=V3.0.18"></script>
     <script src="js/keep-awake.js?v=V3.0.18"></script>
     <script src="js/auto-start.js?v=V3.0.18"></script>
+    <script src="js/daily-active.js?v=V3.0.18"></script>
     <script src="js/network-diagnostics.js?v=V3.0.18"></script>
     <script src="js/external-app-launcher.js?v=V3.0.18"></script>
     <script src="js/updates.js?v=V3.0.18"></script>

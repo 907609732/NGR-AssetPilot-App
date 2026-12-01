@@ -10,8 +10,8 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 const appEntry = path.join(projectRoot, "desktop", "main", "index.mjs");
 
 test("Electron Worker 使用真实 IndexedDB staging 流式校验 v1 备份", { timeout: 45_000 }, async () => {
-  fs.mkdirSync(path.join(projectRoot, ".tmp"), { recursive: true });
-  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".tmp", "backup-stream-e2e-"));
+  fs.mkdirSync(path.join(projectRoot, ".local/tmp"), { recursive: true });
+  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".local/tmp", "backup-stream-e2e-"));
   const electronApp = await electron.launch({
     args: [appEntry],
     cwd: projectRoot,
@@ -190,7 +190,7 @@ test("Electron Worker 使用真实 IndexedDB staging 流式校验 v1 备份", { 
   } finally {
     await electronApp.close();
     const resolvedRunRoot = path.resolve(runRoot);
-    assert.equal(resolvedRunRoot.startsWith(path.resolve(projectRoot, ".tmp") + path.sep), true);
+    assert.equal(resolvedRunRoot.startsWith(path.resolve(projectRoot, ".local/tmp") + path.sep), true);
     fs.rmSync(resolvedRunRoot, { recursive: true, force: true });
   }
 });

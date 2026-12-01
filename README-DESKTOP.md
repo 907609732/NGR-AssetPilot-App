@@ -2,11 +2,15 @@
 
 工程提供三个明确隔离的版本：
 
-- 正式版 `NGR AssetPilot`：面向最终用户，数据位于 `%APPDATA%\NGR AssetPilot`，产物位于 `artifacts/prod`。
-- 开发版 `NGR AssetPilot Dev`：日常开发与调试，数据位于 `%APPDATA%\NGR AssetPilot Dev`，产物位于 `artifacts/dev`。
-- 测试版 `NGR AssetPilot Test`：安装与功能验收，数据位于 `%APPDATA%\NGR AssetPilot Test`，产物位于 `artifacts/test`。
+- 正式版 `NGR AssetPilot`：面向最终用户，数据位于 `%APPDATA%\NGR AssetPilot`，产物位于 `.local/artifacts/prod`。
+- 开发版 `NGR AssetPilot Dev`：日常开发与调试，数据位于 `%APPDATA%\NGR AssetPilot Dev`，产物位于 `.local/artifacts/dev`。
+- 测试版 `NGR AssetPilot Test`：安装与功能验收，数据位于 `%APPDATA%\NGR AssetPilot Test`，产物位于 `.local/artifacts/test`。
 
 三版拥有不同应用 ID、进程名、快捷方式和数据目录，设置、图库索引、模型与缩略图不会互相覆盖。正式版首次启动时，如果目录尚无本地搜图数据，可从已有开发版数据复制迁移；来源目录不会删除。
+
+## 匿名日活统计
+
+正式打包版默认参与匿名日活统计，可在“设置 → 数据与关于 → 匿名使用统计”关闭。按北京时间记录每天实际打开软件的去重设备数，重复启动只算一次；隐藏到托盘不产生新一天的日活。仅发送每日变化的匿名标识、统计日和软件版本，不发送资源、图片、文件路径或操作内容。离线不影响使用，联网后最多补报 7 天；开发、测试和源码环境不计入。Cloudflare Worker + D1 独立存储和提供管理页面，详细口径和部署维护见 [日活统计说明](infra/cloudflare/daily-active/README.md)。
 
 ## 开发与测试
 

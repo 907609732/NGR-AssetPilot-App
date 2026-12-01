@@ -6,9 +6,9 @@ import { _electron as electron } from "playwright";
 
 test("设置页可隔离测试开始命名和切图检测并显示运行状态", { timeout: 90_000 }, async () => {
   const root = path.resolve(import.meta.dirname, "..");
-  fs.mkdirSync(path.join(root, ".tmp"), { recursive: true });
-  const runRoot = fs.mkdtempSync(path.join(root, ".tmp", "feature-tests-"));
-  const evidence = path.join(root, "artifacts", "feature-tests");
+  fs.mkdirSync(path.join(root, ".local/tmp"), { recursive: true });
+  const runRoot = fs.mkdtempSync(path.join(root, ".local/tmp", "feature-tests-"));
+  const evidence = path.join(root, ".local/artifacts", "feature-tests");
   fs.mkdirSync(evidence, { recursive: true });
   const app = await electron.launch({
     args: [path.join(root, "desktop/main/index.mjs")],

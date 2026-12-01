@@ -70,6 +70,7 @@ export function registerDesktopIpc({
   artHubFolders,
   keepAwake,
   autoStart,
+  dailyActive,
   dailyReport,
   tapdReport,
   finderExtension,
@@ -118,6 +119,25 @@ export function registerDesktopIpc({
   handle(channels.keepAwakeGet, async () => keepAwake.getState());
   handle(channels.autoStartGet, async () => autoStart.getState());
   handle(channels.autoStartSet, async (_event, request) => autoStart.setSettings(request));
+  const dailyActiveState = (state) => ({
+    enabled: state.enabled === true,
+    supported: state.supported === true,
+    configured: state.configured === true,
+    lastReportedDay: typeof state.lastReportedDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(state.lastReportedDay) ? state.lastReportedDay : null,
+    pendingDays: Number.isSafeInteger(state.pendingDays) && state.pendingDays >= 0 ? state.pendingDays : 0,
+    status: ["idle", "pending", "sent", "disabled", "unavailable", "unsupported"].includes(state.status) ? state.status : "unavailable",
+  });
+  handle(channels.dailyActiveGet, async (_event, request) => {
+    if (request !== undefined) throw new DesktopError("DAILY_ACTIVE_INVALID", "日活统计请求参数无效");
+    await dailyActive.initialize?.();
+    return dailyActiveState(await dailyActive.getState());
+  });
+  handle(channels.dailyActiveSet, async (_event, request) => {
+    if (!isPlainRecord(request) || typeof request.enabled !== "boolean" || Object.keys(request).some((key) => key !== "enabled")) {
+      throw new DesktopError("DAILY_ACTIVE_INVALID", "日活统计设置无效");
+    }
+    return dailyActiveState(await dailyActive.setSettings(request));
+  });
   handle(channels.keepAwakeSet, async (_event, request) => keepAwake.setSettings(request));
   handle(channels.credentialsGetStatus, async () => credentialStore.getStatus());
   handle(channels.providersList, async () => providerRegistry.list());

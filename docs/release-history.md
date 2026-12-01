@@ -10,4 +10,4 @@
 
 验证：`tests/release-history.test.mjs` 覆盖完整分页、排序、预发布与草稿、缓存、限流和分页失败；`tests/release-history-electron.test.mjs` 验证真实已发布记录显示，并用 120 条模拟记录和 37% 模拟下载进度检查小窗口、长列表滚动和 HTML 文本隔离，不会实际安装更新。
 
-截图保存在 `artifacts/release-history/`。本次源码改动不发布新版本。
+截图保存在 `.local/artifacts/release-history/`。本次源码改动不发布新版本。

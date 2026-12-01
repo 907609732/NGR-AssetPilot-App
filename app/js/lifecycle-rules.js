@@ -329,7 +329,7 @@ function showView(name) {
     featureTest: "检查开始命名、UI 切图检测和软件实时运行状态。",
   };
   els.pageHint.textContent = hints[name];
-  if (name === "localImageSearch") globalScope.showLocalImageSearchGuide?.();
+  if (name === "localImageSearch") window.showLocalImageSearchGuide?.();
   window.syncUpdateButtonVisibility?.();
 }
 
@@ -371,7 +371,7 @@ function updateContextSettingsLabel(viewName) {
 const detectionTutorialSlides = Array.from({ length: 10 }, (_, index) => {
   const page = String(index + 1).padStart(2, "0");
   return {
-    src: "assets/tutorials/detection/slide-" + page + ".png",
+    src: "UI/tutorials/detection/slide-" + page + ".png",
     alt: "UI切图检测教程第 " + (index + 1) + " 页",
   };
 });

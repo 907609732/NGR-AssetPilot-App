@@ -12,7 +12,7 @@ import {_electron as electron} from '@playwright/test';
 const require=createRequire(import.meta.url),asar=require('@electron/asar'),AdmZip=require('adm-zip');
 const host=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const temporary=await fs.mkdtemp(path.join(os.tmpdir(),'qif-worker-asar-'));
-const source=path.join(temporary,'source'),out='E:/快速找界面/artifacts/extension-import-progress';
+const source=path.join(temporary,'source'),out=path.join(host,'.local/artifacts/extension-import-progress');
 const archive=path.join(temporary,'worker-probe.asar'),tinySource=path.join(temporary,'tiny-source'),tinyAsar=path.join(temporary,'tiny.asar');
 await fs.mkdir(path.join(source,'desktop/services'),{recursive:true});await fs.mkdir(tinySource);await fs.mkdir(out,{recursive:true});
 await fs.writeFile(path.join(source,'package.json'),JSON.stringify({type:'module',name:'finder-worker-asar-probe',version:'0.0.0'}));

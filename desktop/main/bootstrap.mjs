@@ -22,6 +22,7 @@ import { loadManagedProviderConfig } from "../services/managed-provider-config.m
 import { registerDesktopIpc } from "./ipc.mjs";
 import { KeepAwakeService } from "../services/keep-awake.mjs";
 import { AutoStartService } from "../services/auto-start.mjs";
+import { DailyActiveService, DAILY_ACTIVE_RETRY_MS } from "../services/daily-active.mjs";
 import { DailyReportExportService } from "../services/daily-report-export.mjs";
 import { TapdReportWindowService } from "../services/tapd-report-window.mjs";
 import { QuitCoordinator } from "./lifecycle.mjs";
@@ -39,6 +40,7 @@ const {
   Menu,
   net,
   protocol,
+  powerMonitor,
   safeStorage,
   session,
   shell,
@@ -164,7 +166,7 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
   hardenSession(session.defaultSession);
   const managedProviderConfigPath = app.isPackaged
     ? path.join(process.resourcesPath, "managed-provider-config.json")
-    : path.resolve(moduleDirectory, "../../build/generated/managed-provider-config.json");
+    : path.resolve(moduleDirectory, "../../.local/build/managed-provider-config.json");
   const managedProviderConfig = await loadManagedProviderConfig(managedProviderConfigPath).catch((error) => {
     writeStartupLog(app, "managed-provider-config-failed", { code: errorCodeOnly(error) });
     return null;
@@ -247,10 +249,31 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
   const offlineTranslation = new OfflineTranslationService({
     modelLibraryRoot: app.isPackaged
       ? path.join(process.resourcesPath, "offline-translation")
-      : path.resolve(moduleDirectory, "../../build/generated/offline-translation"),
+      : path.resolve(moduleDirectory, "../../.local/build/offline-translation"),
   });
   const lifecycle = new QuitCoordinator({ app, channel: channels.appBeforeQuit });
   lifecycle.addFinalizer("finder-extension", () => finderExtension.dispose());
+  const dailyActive = new DailyActiveService({
+    userDataPath,
+    isPackaged: app.isPackaged,
+    edition,
+    e2eUserDataPath,
+    version: app.getVersion(),
+    fetchImpl: net.fetch.bind(net),
+  });
+  void dailyActive.initialize().catch(() => {});
+  let dailyActiveTimer = null;
+  const recordVisibleUse = () => {
+    if (lifecycle.allowQuit || !mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible() || mainWindow.isMinimized()) return;
+    void dailyActive.markActive().catch(() => {});
+  };
+  const disposeDailyActive = () => {
+    clearInterval(dailyActiveTimer);
+    dailyActiveTimer = null;
+    powerMonitor.removeListener("resume", recordVisibleUse);
+    dailyActive.dispose();
+  };
+  lifecycle.addFinalizer("daily-active", disposeDailyActive);
   const keepAwake = new KeepAwakeService({ userDataPath, powerSaveBlocker: electron.powerSaveBlocker, powerMonitor: electron.powerMonitor });
   keepAwake.initialize();
   const autoStart = new AutoStartService({ app });
@@ -322,12 +345,18 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
   });
 
   mainWindow = new BrowserWindow(createSecureWindowOptions({ preloadPath, isPackaged: app.isPackaged }));
+  mainWindow.on("show", recordVisibleUse);
+  mainWindow.on("focus", recordVisibleUse);
+  mainWindow.webContents.on("did-finish-load", recordVisibleUse);
+  powerMonitor.on("resume", recordVisibleUse);
+  dailyActiveTimer = setInterval(recordVisibleUse, DAILY_ACTIVE_RETRY_MS);
+  dailyActiveTimer.unref?.();
   writeStartupLog(app, "window-created");
   const rendererOwnerId = mainWindow.webContents.id;
   hardenWindow(mainWindow, { shell });
   const trayIconPath = app.isPackaged
     ? path.join(process.resourcesPath, "tray-icon.ico")
-    : path.resolve(moduleDirectory, "../../build/icon.ico");
+    : path.resolve(moduleDirectory, "../../app/UI/brand/icon.ico");
   try {
     trayController = new TrayController({
       app,
@@ -381,6 +410,7 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
     artHubFolders,
     keepAwake,
     autoStart,
+    dailyActive,
     dailyReport,
     tapdReport,
     finderExtension,
@@ -463,6 +493,7 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
     if (process.platform !== "darwin") app.quit();
   });
   app.once("will-quit", () => {
+    disposeDailyActive();
     trayController?.dispose();
     keepAwake.dispose();
     disposeIpc();

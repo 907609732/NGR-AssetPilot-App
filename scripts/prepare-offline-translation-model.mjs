@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { OFFLINE_TRANSLATION_MODEL } from "../desktop/services/offline-translation/manifest.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outputRoot = path.join(projectRoot, "build", "generated", "offline-translation");
+const outputRoot = path.join(projectRoot, ".local", "build", "offline-translation");
 const modelRoot = path.join(outputRoot, ...OFFLINE_TRANSLATION_MODEL.id.split("/"));
 
 async function sha256(filePath) {

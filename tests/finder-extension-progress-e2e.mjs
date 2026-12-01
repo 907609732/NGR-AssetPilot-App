@@ -12,7 +12,7 @@ import {fileURLToPath} from 'node:url';
 const host=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const artifact=path.resolve(process.env.NGR_PROGRESS_TEST_ZIP||'E:/快速找界面/release/0.7.0/quick-interface-finder-0.7.0-extension.zip');
 const executablePath=path.join(host,'node_modules/electron/dist/electron.exe');
-const out=path.resolve(process.env.NGR_PROGRESS_TEST_OUT||'E:/快速找界面/artifacts/extension-import-progress');
+const out=path.resolve(process.env.NGR_PROGRESS_TEST_OUT||path.join(host,'.local/artifacts/extension-import-progress'));
 const temporary=await fs.mkdtemp(path.join(os.tmpdir(),'qif-import-progress-'));
 const profile=path.join(temporary,'host-profile');
 await fs.mkdir(out,{recursive:true});

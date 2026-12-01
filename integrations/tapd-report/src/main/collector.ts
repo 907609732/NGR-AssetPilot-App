@@ -89,6 +89,22 @@ export class TapdCollector {
       .waitFor({ state: "hidden", timeout: 15000 })
       .catch(() => {});
   }
+  private async setFilterOpen(page: Page, open: boolean) {
+    const body = page.locator(".tapd-filter__body");
+    if ((await body.isVisible()) === open) return;
+    const toggle = page.locator(".list-item__filter");
+    try {
+      await toggle.click({ timeout: 2000 });
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
+      if ((await body.isVisible()) !== open) {
+        // TAPD can place this sidebar item outside Chrome's viewport even
+        // after Playwright scrolls it. Its click handler still works there.
+        await toggle.dispatchEvent("click");
+      }
+    }
+    await body.waitFor({ state: open ? "visible" : "hidden", timeout: 5000 });
+  }
   private async authenticatedPage() {
     const page = await this.browser();
     if (/\/ptlogin\/|\/login(?:[/?]|$)/i.test(page.url())) {
@@ -172,8 +188,7 @@ export class TapdCollector {
       await page.locator(".worktable-tab-left:not(.new-tab-left)").click();
       await this.settle(page);
     }
-    if (!(await page.locator(".tapd-filter__body").isVisible()))
-      await page.locator(".list-item__filter").click();
+    await this.setFilterOpen(page, true);
     const keyword = page.locator(".tapd-filter-item--keyword input");
     if ((await keyword.count()) && (await keyword.inputValue())) {
       await keyword.fill("");
@@ -190,8 +205,7 @@ export class TapdCollector {
       await active.first().locator(".close-field").click();
       await this.settle(page);
     }
-    if (await page.locator(".tapd-filter__body").isVisible())
-      await page.locator(".list-item__filter").click();
+    await this.setFilterOpen(page, false);
     await this.settle(page);
   }
   async collect(

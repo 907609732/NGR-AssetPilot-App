@@ -6,10 +6,10 @@ const require = createRequire(import.meta.url);
 const toolRequire = createRequire("/var/folders/gf/_6_h194165n17d3c211h85xc0000gn/T/codex-presentations/019f118f-a73d-7650-820e-75f0ff9875a6/ngr-detection-ppt/tmp/index.mjs");
 const { Presentation, PresentationFile } = toolRequire("@oai/artifact-tool");
 
-const root = "/Users/chenyuecai/Documents/NGR AI AutoName Tool";
-const assetDir = path.join(root, "ppt_assets");
-const outDir = path.join(root, "outputs");
-const qaDir = "/var/folders/gf/_6_h194165n17d3c211h85xc0000gn/T/codex-presentations/019f118f-a73d-7650-820e-75f0ff9875a6/ngr-detection-ppt/tmp/qa";
+const root = path.resolve(import.meta.dirname, "../../..");
+const assetDir = path.join(root, "app/UI/presentations/detection");
+const outDir = path.join(root, "docs/outputs");
+const qaDir = path.join(root, ".local/artifacts/presentations/detection");
 const finalPptx = path.join(outDir, "NGRAI辅助UI切图检测功能介绍.pptx");
 
 const W = 1280;

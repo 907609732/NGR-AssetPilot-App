@@ -745,6 +745,18 @@ main {
   font-size: 13px;
 }
 
+.daily-report-export-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.daily-report-export-option input { width: 16px; height: 16px; min-height: 16px; min-width: 16px; flex: 0 0 16px; margin: 0; padding: 0; accent-color: var(--primary); }
+
 @media (max-width: 1120px) {
   .daily-report-layout { grid-template-columns: 1fr; }
   .daily-report-input-panel { position: static; }

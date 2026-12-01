@@ -1,15 +1,14 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const { chromium } = require("/Users/chenyuecai/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright");
+import fs from "node:fs/promises";
+import { chromium } from "@playwright/test";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const assetDir = path.join(root, "sample_detection_assets");
-const outDir = path.join(root, "ppt_assets");
+const outDir = path.resolve(root, "../../app/UI/presentations/detection");
 const url = "http://127.0.0.1:8765/app/index.html";
 
+await fs.mkdir(outDir, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 

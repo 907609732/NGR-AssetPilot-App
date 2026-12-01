@@ -1,5 +1,5 @@
 (() => {
-  const TUTORIAL_RELEASE = "3.0.16";
+  const TUTORIAL_RELEASE = (typeof APP_VERSION === "string" ? APP_VERSION : "V3.0.18").replace(/^V/, "");
   const modules = [
     {
       id: "quick-start",
@@ -14,7 +14,7 @@
         ["选择命名方式", "一般先用“内置离线翻译”；需要识别图片内容时使用“AI 视觉命名”。"],
         ["确认并下载", "检查每张图片的最终名称，确认无重名后点击“下载命名完成的图片”。"],
       ],
-      tips: ["不确定从哪里开始时，点击上方“开始新手引导”，软件会逐步指出按钮位置。"],
+      tips: ["不确定从哪里开始时，点击“全部教程”返回目录，再点击“开始新手引导”，软件会逐步指出按钮位置。"],
       action: { label: "去开始命名", view: "work" },
       keywords: "新手 入门 上传 导出 下载 第一次",
     },
@@ -33,6 +33,7 @@
       ],
       tips: ["最终名称只填图片本身含义，前缀、工程名和界面名由软件自动拼接。", "修改会自动保存到当前命名记录。"],
       action: { label: "打开开始命名", view: "work" },
+      video: { bvid: "BV1mAxg63En7", title: "开始命名视频教程" },
       keywords: "图片 改名 AI 视觉 推荐词 最终名称 重名 前缀 工程名 界面名",
     },
     {
@@ -82,6 +83,8 @@
       ],
       tips: ["扩展名是 .png 但实际内容是 JPEG 的伪装文件也会被识别。"],
       action: { label: "打开 UI 切图检测", view: "detect" },
+      video: { bvid: "BV1vyn96eELU", title: "UI切图检测视频教程", poster: "UI/tutorials/detection/slide-03.png" },
+      slides: Array.from({ length: 10 }, (_, index) => ({ src: `UI/tutorials/detection/slide-${String(index + 1).padStart(2, "0")}.png`, alt: `UI切图检测图文教程第 ${index + 1} 页` })),
       secondaryAction: { label: "查看 10 页图文教程", type: "detection-slides" },
       keywords: "切图 检测 PNG 分辨率 大图 图集 问题图片 文件夹 规则",
     },
@@ -185,18 +188,48 @@
       action: { label: "打开版本设置", view: "generalSettings" },
       keywords: "下载 导出 齿轮 设置 更新 进度条 历史版本 安装 正式版",
     },
+    {
+      id: "daily-report", icon: "表", title: "基地提单表", summary: "把整月日报整理成可核对、可导出的提单数据。",
+      purpose: "粘贴已有日报，按日期、分类与等级整理任务和工时，再复制或导出 Excel。",
+      steps: [["打开提单表", "在首页“更多功能”里选择“基地提单表”。"], ["粘贴日报并解析", "填写报告月份，粘贴任务清单，检查每条任务的日期、内容和工时。"], ["核对结果", "按日期或分类筛选，修正缺失、无效和重复内容，再核对总工时。"], ["复制或导出", "确认数据后复制结果，或导出 Excel 文件。"]],
+      tips: ["解析后先核对日期和工时，不要直接用未经确认的结果替换正式数据。"],
+      action: { label: "打开基地提单表", view: "dailyReport" }, keywords: "基地 提单 日报 月份 工时 Excel 分类",
+    },
+    {
+      id: "feature-tests", icon: "测", title: "功能测试", summary: "用隔离测试数据检查命名和切图检测流程。",
+      purpose: "检查当前桌面环境与软件功能，测试数据用于演示和排查，不是正式项目素材。",
+      steps: [["进入测试页", "在设置中打开功能测试页，查看运行环境与命名服务。"], ["运行全部测试", "点击“运行全部测试”，等待界面显示测试结果。"], ["查看测试内容", "返回首页进入命名或检测页面，查看生成的测试样例。完成后退出测试环境。"]],
+      tips: ["请将测试样例和正式项目分开核对。"], action: { label: "打开功能测试", view: "featureTest" }, keywords: "测试 排查 环境 样例 演示",
+    },
   ];
 
   const overlay = document.querySelector("#tutorialCenterOverlay");
   const entry = document.querySelector("#tutorialCenterEntry");
   const closeButton = document.querySelector("#tutorialCenterClose");
+  const backButton = document.querySelector("#tutorialCenterBack");
   const search = document.querySelector("#tutorialCenterSearch");
   const nav = document.querySelector("#tutorialCenterNav");
   const content = document.querySelector("#tutorialCenterContent");
+  const layout = overlay.querySelector(".tutorial-center-layout");
+  const title = document.querySelector("#tutorialCenterTitle");
+  const subtitle = document.querySelector("#tutorialCenterSubtitle");
   const status = document.querySelector("#tutorialCenterStatus");
   const version = document.querySelector("#tutorialCenterVersion");
   const quickTour = document.querySelector("#tutorialCenterQuickTour");
-  let activeId = modules[0].id;
+  const imageDialog = document.querySelector("#tutorialCenterImageDialog");
+  let activeId = null;
+  let slideIndex = 0;
+
+  const CONTEXT_MODULES = Object.freeze({
+    workView: "naming", detectView: "detection", detectionSettingsView: "detection",
+    localImageSearchView: "local-search", localImageSearchSettingsView: "local-search",
+    dailyReportView: "daily-report", rulesView: "rules", apiSettingsView: "api",
+    generalSettingsView: "settings-data", featureTestView: "feature-tests",
+  });
+
+  function resolveContextModule() {
+    return CONTEXT_MODULES[document.querySelector(".view.active")?.id] || null;
+  }
 
   function normalized(value) {
     return String(value || "").toLocaleLowerCase("zh-CN").replace(/\s+/g, "");
@@ -204,11 +237,26 @@
 
   function matches(module, query) {
     if (!query) return true;
-    const haystack = [module.title, module.summary, module.purpose, module.keywords, ...module.tips, ...module.steps.flat()].join(" ");
-    return normalized(haystack).includes(query);
+    return normalized([module.title, module.summary, module.purpose, module.keywords, ...module.tips, ...module.steps.flat()].join(" ")).includes(query);
   }
 
-  function renderNav() {
+  function stopVideo() {
+    content.querySelectorAll("iframe").forEach((frame) => frame.remove());
+  }
+
+  function showDirectory({ focus = false } = {}) {
+    activeId = null;
+    stopVideo();
+    content.replaceChildren();
+    content.hidden = true;
+    nav.hidden = false;
+    backButton.hidden = true;
+    search.closest("label").hidden = false;
+    quickTour.hidden = false;
+    layout.classList.add("is-directory");
+    layout.classList.remove("is-module");
+    title.textContent = "使用教程 · 选择功能";
+    subtitle.textContent = "先选一个模块，再查看这个模块的视频和图文教程。";
     const query = normalized(search.value);
     const visible = modules.filter((module) => matches(module, query));
     nav.replaceChildren();
@@ -217,48 +265,101 @@
       empty.className = "tutorial-center-empty";
       empty.textContent = "没有找到相关教程，请换一个简单的关键词。";
       nav.append(empty);
-      content.innerHTML = '<div class="tutorial-center-welcome"><span>⌕</span><h3>没有搜索结果</h3><p>可以搜索“命名”“翻译”“检测”“备份”等词。</p></div>';
-      status.textContent = "找到 0 个模块";
-      return;
     }
-    if (!visible.some((module) => module.id === activeId)) activeId = visible[0].id;
     for (const module of visible) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "tutorial-center-nav-item";
-      button.classList.toggle("active", module.id === activeId);
-      if (module.id === activeId) button.setAttribute("aria-current", "page");
+      button.dataset.tutorialModule = module.id;
       const icon = document.createElement("span");
       icon.className = "tutorial-center-nav-icon";
       icon.textContent = module.icon;
       const text = document.createElement("span");
       text.innerHTML = `<strong>${module.title}</strong><small>${module.summary}</small>`;
-      button.append(icon, text);
-      button.addEventListener("click", () => {
-        activeId = module.id;
-        renderNav();
-      });
+      const kind = document.createElement("span");
+      kind.className = "tutorial-card-kind";
+      kind.dataset.hasVideo = String(Boolean(module.video));
+      kind.textContent = module.video ? "▶ 视频 + 图文" : "图文教程";
+      button.append(icon, text, kind);
+      button.addEventListener("click", () => renderModule(module.id, true));
       nav.append(button);
     }
-    status.textContent = query ? `找到 ${visible.length} 个相关模块` : `共 ${modules.length} 个功能模块`;
-    renderModule(modules.find((module) => module.id === activeId));
+    status.textContent = query ? `找到 ${visible.length} 个相关模块` : `共 ${modules.length} 个功能模块 · 点击卡片查看`;
+    if (focus) search.focus();
   }
 
-  function renderModule(module) {
-    if (!module) return;
+  function videoSection(module) {
+    if (!module.video) return "";
+    const video = module.video;
+    const cover = video.poster
+      ? `<img src="${video.poster}" alt="${video.title}封面" />`
+      : `<span class="tutorial-video-cover"><small>NGR ASSETPILOT</small><strong>${video.title}</strong><span>${module.summary}</span></span>`;
+    return `<section class="tutorial-video" aria-label="${module.title}视频教程"><header><div><img src="UI/tutorials/figma/icons/bilibili.svg" alt="哔哩哔哩" /><div><h4>视频教程</h4><p>${video.title}</p></div></div><a class="tutorial-video-external" href="https://www.bilibili.com/video/${video.bvid}/" target="_blank" rel="noopener noreferrer" data-tutorial-external>在哔哩哔哩观看 ↗</a></header><div class="tutorial-video-player"><button class="tutorial-video-poster" type="button" aria-label="播放${video.title}">${cover}<span class="tutorial-video-play" aria-hidden="true">▶</span><span class="tutorial-video-poster-label">播放 ${video.title}</span></button></div><footer class="tutorial-video-note">点击播放后加载哔哩哔哩官方播放器；视频需要联网。若无法播放，可点击右上角在哔哩哔哩观看。</footer></section>`;
+  }
+
+  function renderModule(moduleId, focus = false) {
+    const module = modules.find((item) => item.id === moduleId);
+    if (!module) return showDirectory({ focus });
+    activeId = module.id;
+    slideIndex = 0;
+    stopVideo();
+    nav.hidden = true;
+    content.hidden = false;
+    backButton.hidden = false;
+    search.closest("label").hidden = true;
+    quickTour.hidden = true;
+    layout.classList.remove("is-directory");
+    layout.classList.add("is-module");
+    title.textContent = `${module.title} · 使用教程`;
+    subtitle.textContent = "这里仅显示当前功能的教程，其他模块可从“全部教程”进入。";
+    content.dataset.moduleId = module.id;
     content.innerHTML = `
-      <div class="tutorial-module-head">
-        <span class="tutorial-module-icon">${module.icon}</span>
-        <div><span class="tutorial-module-version">V${TUTORIAL_RELEASE} 最新教程</span><h3>${module.title}</h3><p>${module.summary}</p></div>
-      </div>
+      <div class="tutorial-module-head"><span class="tutorial-module-icon">${module.icon}</span><div><span class="tutorial-module-version">适用于 V${TUTORIAL_RELEASE}</span><h3>${module.title}</h3><p>${module.summary}</p></div></div>
+      ${videoSection(module)}
       <section class="tutorial-purpose"><strong>这个功能是干什么的？</strong><p>${module.purpose}</p></section>
-      <section class="tutorial-steps"><h4>照着下面做</h4><ol>${module.steps.map(([title, text]) => `<li><span></span><div><strong>${title}</strong><p>${text}</p></div></li>`).join("")}</ol></section>
+      ${module.slides ? `<section class="tutorial-illustrations"><h4>图文教程</h4><p>共 ${module.slides.length} 页，按顺序翻页即可；看不清时点击图片放大。</p><figure><button class="tutorial-slide-image" type="button" aria-label="放大当前图文教程"><img alt="" /></button><figcaption>图片为操作示意，按钮文字以当前软件版本为准。</figcaption></figure><div class="tutorial-slide-controls"><button class="prev" type="button" aria-label="上一页图文教程">← 上一页</button><span class="counter" aria-live="polite"></span><button class="next" type="button" aria-label="下一页图文教程">下一页 →</button></div></section>` : ""}
+      <section class="tutorial-steps"><h4>照着下面做</h4><ol>${module.steps.map(([heading, text]) => `<li><span></span><div><strong>${heading}</strong><p>${text}</p></div></li>`).join("")}</ol></section>
       <section class="tutorial-tips"><h4>使用时注意</h4><ul>${module.tips.map((tip) => `<li>${tip}</li>`).join("")}</ul></section>
       <div class="tutorial-module-actions"></div>`;
     const actions = content.querySelector(".tutorial-module-actions");
     if (module.action) actions.append(createAction(module.action, "primary-action"));
     if (module.secondaryAction) actions.append(createAction(module.secondaryAction, "ghost-action"));
+    if (module.video) content.querySelector(".tutorial-video-poster").addEventListener("click", () => {
+      const frame = document.createElement("iframe");
+      const url = new URL("https://player.bilibili.com/player.html");
+      url.search = new URLSearchParams({ bvid: module.video.bvid, page: "1", autoplay: "1" }).toString();
+      frame.src = url.href;
+      frame.title = module.video.title;
+      frame.allow = "autoplay; fullscreen; picture-in-picture";
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = "no-referrer";
+      frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
+      content.querySelector(".tutorial-video-player").replaceChildren(frame);
+    });
+    if (module.slides) {
+      const updateSlide = () => {
+        const slide = module.slides[slideIndex];
+        const image = content.querySelector(".tutorial-slide-image img");
+        image.src = slide.src;
+        image.alt = slide.alt;
+        content.querySelector(".tutorial-slide-controls .counter").textContent = `${slideIndex + 1} / ${module.slides.length}`;
+        content.querySelector(".tutorial-slide-controls .prev").disabled = slideIndex === 0;
+        content.querySelector(".tutorial-slide-controls .next").disabled = slideIndex === module.slides.length - 1;
+      };
+      content.querySelector(".tutorial-slide-controls .prev").addEventListener("click", () => { if (slideIndex > 0) { slideIndex--; updateSlide(); } });
+      content.querySelector(".tutorial-slide-controls .next").addEventListener("click", () => { if (slideIndex < module.slides.length - 1) { slideIndex++; updateSlide(); } });
+      content.querySelector(".tutorial-slide-image").addEventListener("click", () => {
+        const source = module.slides[slideIndex];
+        document.querySelector("#tutorialCenterImage").src = source.src;
+        document.querySelector("#tutorialCenterImage").alt = source.alt;
+        document.querySelector("#tutorialCenterImageTitle").textContent = source.alt;
+        imageDialog.showModal();
+      });
+      updateSlide();
+    }
+    status.textContent = module.video ? `${module.title} · 视频 + ${module.slides?.length ? `${module.slides.length} 页图文教程` : "操作步骤"}` : `${module.title} · 图文教程`;
     content.scrollTop = 0;
+    if (focus) content.focus({ preventScroll: true });
   }
 
   function createAction(action, className) {
@@ -274,35 +375,45 @@
     return button;
   }
 
-  function open() {
+  function open(moduleId) {
+    search.value = "";
+    const requested = typeof moduleId === "string" ? moduleId : resolveContextModule();
     overlay.classList.remove("hidden");
     overlay.setAttribute("aria-hidden", "false");
-    renderNav();
-    window.setTimeout(() => search.focus(), 0);
+    if (requested) renderModule(requested);
+    else showDirectory();
+    window.setTimeout(() => activeId ? content.focus() : search.focus(), 0);
   }
 
   function close() {
+    stopVideo();
+    if (imageDialog.open) imageDialog.close();
     overlay.classList.add("hidden");
     overlay.setAttribute("aria-hidden", "true");
     entry.focus();
   }
 
-  entry.addEventListener("click", open);
+  entry.addEventListener("click", () => open());
   closeButton.addEventListener("click", close);
-  overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) close();
+  backButton.addEventListener("click", () => showDirectory({ focus: true }));
+  document.querySelector("#tutorialCenterImageClose").addEventListener("click", () => imageDialog.close());
+  imageDialog.addEventListener("close", () => content.querySelector(".tutorial-slide-image")?.focus({ preventScroll: true }));
+  overlay.addEventListener("click", (event) => { if (event.target === overlay) close(); });
+  content.addEventListener("click", async (event) => {
+    const link = event.target.closest("[data-tutorial-external]");
+    if (!link || !window.NgrDesktopBridge) return;
+    event.preventDefault();
+    try { await window.NgrDesktopBridge.openExternal(link.href); }
+    catch (error) { window.alert(`打开视频失败：${error?.message || error}`); }
   });
-  search.addEventListener("input", renderNav);
-  quickTour.addEventListener("click", () => {
-    close();
-    window.NgrTutorialActions?.startGuideTour();
-  });
+  search.addEventListener("input", () => showDirectory());
+  quickTour.addEventListener("click", () => { close(); window.NgrTutorialActions?.startGuideTour(); });
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || overlay.classList.contains("hidden")) return;
+    if (event.key !== "Escape" || overlay.classList.contains("hidden") || imageDialog.open) return;
     event.preventDefault();
     close();
   }, true);
 
   version.textContent = `适用于 V${TUTORIAL_RELEASE}`;
-  window.NgrTutorialCenter = { open, close, modules };
+  window.NgrTutorialCenter = { open, close, modules, resolveContextModule };
 })();

@@ -17,4 +17,4 @@
 - [Microsoft PowerToys Awake](https://learn.microsoft.com/windows/powertoys/awake)
 - [Windows MOUSEINPUT](https://learn.microsoft.com/windows/win32/api/winuser/ns-winuser-mouseinput)
 
-验证：`node --test tests/keep-awake.test.mjs tests/keep-awake-electron.test.mjs`。Electron 测试使用独立测试数据目录，覆盖默认关闭、切换、真实辅助进程启动、重启恢复及关闭；截图位于 `artifacts/keep-awake/settings.png`。长时间空闲不息屏仍受目标机器电源和组织策略影响，测试不会修改用户的屏幕超时设置。
+验证：`node --test tests/keep-awake.test.mjs tests/keep-awake-electron.test.mjs`。Electron 测试使用独立测试数据目录，覆盖默认关闭、切换、真实辅助进程启动、重启恢复及关闭；截图位于 `.local/artifacts/keep-awake/settings.png`。长时间空闲不息屏仍受目标机器电源和组织策略影响，测试不会修改用户的屏幕超时设置。

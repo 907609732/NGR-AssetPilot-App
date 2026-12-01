@@ -146,6 +146,8 @@ test("custom scheme resolves only app-hosted resources and adds a strict CSP", a
     const response = await handler({ method: "GET", url: "ngr-assetpilot://app/" });
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-security-policy"), /connect-src 'none'/);
+    assert.match(response.headers.get("content-security-policy"), /(?:^|; )frame-src https:\/\/player\.bilibili\.com\/player\.html(?:;|$)/);
+    assert.doesNotMatch(response.headers.get("content-security-policy"), /frame-src[^;]*\*/);
     assert.match(await response.text(), /NGR/);
     const missing = await handler({ method: "GET", url: "ngr-assetpilot://app/missing.js" });
     assert.equal(missing.status, 404);
@@ -165,6 +167,10 @@ test("window settings and navigation helpers enforce the renderer boundary", () 
   assert.equal(isAllowedExternalUrl("https://ngr.lttlt.top/help"), true);
   assert.equal(isAllowedExternalUrl("https://www.bilibili.com/video/BV1jxHK6KEs4/"), true);
   assert.equal(isAllowedExternalUrl("https://www.bilibili.com/video/BV1kmn865Eio/"), true);
+  assert.equal(isAllowedExternalUrl("https://www.bilibili.com/video/BV1vyn96eELU/"), true);
+  assert.equal(isAllowedExternalUrl("https://www.bilibili.com/video/BV1mAxg63En7/"), true);
+  assert.equal(isAllowedExternalUrl("https://www.bilibili.com/video/BV1mAxg63En7/?redirect=other"), false);
+  assert.equal(isAllowedExternalUrl("https://www.bilibili.com/video/BV1vyn96eELU/?redirect=other"), false);
   assert.equal(isAllowedExternalUrl("https://www.bilibili.com/video/a-different-video/"), false);
   assert.equal(isAllowedExternalUrl("https://www.bilibili.com/video/BV1jxHK6KEs4/?redirect=other"), false);
   assert.equal(isAllowedExternalUrl("http://www.bilibili.com/video/BV1jxHK6KEs4/"), false);
@@ -212,6 +218,7 @@ test("preload exposes only the nested ngrDesktop contract", async () => {
   assert.deepEqual(Object.keys(exposed), [
     "finderExtension",
     "autoStart",
+    "dailyActive",
     "keepAwake",
     "environment",
     "credentials",
@@ -1199,7 +1206,7 @@ test("all packaged editions contain current entrypoints and a self-contained pre
     { edition: "dev", entryPath: "desktop/main/index.mjs" },
     { edition: "test", entryPath: "desktop/main/test-index.mjs" },
   ].filter(({ edition }) => requestedEditions.has(edition))) {
-    const archivePath = path.join(projectRoot, "artifacts", edition, "win-unpacked", "resources", "app.asar");
+    const archivePath = path.join(projectRoot, ".local/artifacts", edition, "win-unpacked", "resources", "app.asar");
     try { await access(archivePath); } catch { t.skip(`${edition} packaged artifact is not present`); return; }
     const packagedJson = JSON.parse(asar.extractFile(archivePath, "package.json").toString("utf8"));
     assert.equal(packagedJson.main, entryPath);
