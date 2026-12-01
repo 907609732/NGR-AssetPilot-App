@@ -1252,7 +1252,7 @@ test("all packaged editions contain current entrypoints and a self-contained pre
     { edition: "dev", entryPath: "desktop/main/index.mjs" },
     { edition: "test", entryPath: "desktop/main/test-index.mjs" },
   ].filter(({ edition }) => requestedEditions.has(edition))) {
-    const archivePath = path.join(projectRoot, "artifacts", edition, "win-unpacked", "resources", "app.asar");
+    const archivePath = path.join(projectRoot, ".local/artifacts", edition, "win-unpacked", "resources", "app.asar");
     try { await access(archivePath); } catch { t.skip(`${edition} packaged artifact is not present`); return; }
     const packagedJson = JSON.parse(asar.extractFile(archivePath, "package.json").toString("utf8"));
     assert.equal(packagedJson.main, entryPath);

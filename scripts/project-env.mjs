@@ -7,17 +7,17 @@ const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 export const projectRoot = path.resolve(scriptDirectory, "..");
 
 export const projectPaths = Object.freeze({
-  cache: path.join(projectRoot, ".cache"),
-  npmCache: path.join(projectRoot, ".cache", "npm"),
-  electronCache: path.join(projectRoot, ".cache", "electron"),
-  electronBuilderCache: path.join(projectRoot, ".cache", "electron-builder"),
-  playwrightCache: path.join(projectRoot, ".cache", "ms-playwright"),
-  temp: path.join(projectRoot, ".tmp"),
-  logs: path.join(projectRoot, "logs"),
-  generated: path.join(projectRoot, "build", "generated"),
-  prodArtifacts: path.join(projectRoot, "artifacts", "prod"),
-  devArtifacts: path.join(projectRoot, "artifacts", "dev"),
-  testArtifacts: path.join(projectRoot, "artifacts", "test"),
+  cache: path.join(projectRoot, ".local/cache"),
+  npmCache: path.join(projectRoot, ".local/cache", "npm"),
+  electronCache: path.join(projectRoot, ".local/cache", "electron"),
+  electronBuilderCache: path.join(projectRoot, ".local/cache", "electron-builder"),
+  playwrightCache: path.join(projectRoot, ".local/cache", "ms-playwright"),
+  temp: path.join(projectRoot, ".local/tmp"),
+  logs: path.join(projectRoot, ".local/logs"),
+  generated: path.join(projectRoot, ".local", "build"),
+  prodArtifacts: path.join(projectRoot, ".local/artifacts", "prod"),
+  devArtifacts: path.join(projectRoot, ".local/artifacts", "dev"),
+  testArtifacts: path.join(projectRoot, ".local/artifacts", "test"),
 });
 
 export function ensureProjectDirectories() {

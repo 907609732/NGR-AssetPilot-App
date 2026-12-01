@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { strFromU8, unzipSync } from "fflate";
 import ExcelJS from "exceljs";
 import { chromium } from "playwright-core";
 import * as reportDates from "../integrations/tapd-report/src/shared/report.ts";
@@ -34,6 +35,97 @@ test("上周快捷日期按周一至周日计算并正确跨年", () => {
   assert.deepEqual(reportDates.previousWeekPeriod?.("2026-01-01"), {
     start: "2025-12-22", end: "2025-12-28",
   });
+});
+
+test("时装与商业化活动标签自动归为商业化，保留人工分类", () => {
+  const items = [
+    "【兼容适配】【NGR】【Android】【Xiaomi Pad 6 Pro】【一般】【必现】【时装&商业化活动】12人团本活动界面上下未铺满",
+    "【兼容适配PC】【NGR】【i9-9900】【Titan Xp】【16G】【TMC-1418】【必现】【时装&商业化活动】【5120x1440】活动-三丽鸥奖励与子页签UI重叠",
+    "【兼容适配PC】【NGR】【i5-13490F】【RX 6750 GRE】【16G】【TMC-2411等】【必现】【时装&商业化活动】【3440x1440】【2560x1080】三丽鸥活动右侧背景不全",
+  ].map((title, index) => capturedItem({ key: `bug-${index}`, title }));
+  const state = capturedState(items);
+  const period = { start: "2026-10-12", end: "2026-10-18" };
+  assert.deepEqual(buildReport(state, period).items.map((item) => item.category), [
+    "商业化", "商业化", "商业化",
+  ]);
+  state.overrides[items[0].key] = { category: "运营活动" };
+  assert.equal(buildReport(state, period).items[0].category, "运营活动");
+});
+
+test("月报补取使用行来源单号，需求也能取图", () => {
+  const story = capturedItem({
+    key: "story", id: "1020416981164433544", shortId: "164433544",
+    type: "Story", title: "【S2】【运营活动】需求",
+  });
+  story.url = new URL(story.url).pathname;
+  const bug = capturedItem();
+  const state = capturedState([bug, story]);
+  const period = { start: "2026-10-12", end: "2026-10-18" };
+  assert.deepEqual(reportRuntime.selectMonthlyImageTickets(state, period).map(({ shortId }) => shortId),
+    [bug.shortId, story.shortId]);
+  assert.deepEqual(reportRuntime.selectMonthlyImageTickets(state, { start: "2026-09-01", end: "2026-09-30" }), []);
+});
+
+test("采集保留已办的当前账号筛选，并清除其他处理人筛选", { timeout: 20_000 }, async () => {
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  try {
+    const context = await browser.newContext();
+    await context.route("https://tapd.tencent.com/tapd_fe/my/work", (route) => route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<div class="avatar-nav" title="tester"></div>
+        <div class="worktable-tab-left"><span class="list-item list-item--active">已办</span></div>
+        <div class="item-value__space"><span class="tapd-select-tag">所有</span></div>
+        <div class="item-value__category"><span class="tapd-select-tag">所有</span></div>
+        <button class="list-item__filter" onclick="document.querySelector('.tapd-filter__body').style.display='none'">过滤</button>
+        <div class="tapd-filter__body">
+          <div class="tapd-filter-item" id="self"><span class="tapd-filter-item__label">处理人</span><span class="tapd-filter-item__value">tester</span></div>
+          <div class="tapd-filter-item" id="other"><span class="tapd-filter-item__label">处理人</span><span class="tapd-filter-item__value">other</span>
+            <button class="close-field" onclick="this.parentElement.remove()">清除</button></div>
+        </div><div class="operation-right__filter-info">共 0 个</div>`,
+    }));
+    const collector = new reportRuntime.TapdCollector("test-profile", () => {});
+    collector.context = context;
+    const result = await collector.collect({ kind: "all" });
+    assert.equal(result.complete, true);
+    assert.equal(await collector.page.locator("#self").count(), 1);
+    assert.equal(await collector.page.locator("#other").count(), 0);
+  } finally { await browser.close(); }
+});
+
+test("月报筛除构建长条、P4V 和重复图，并将游戏图置入主表 M 列", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "tapd-game-xlsx-"));
+  try {
+    const bug = capturedItem();
+    const story = capturedItem({ key: "same-short-id-story", shortId: bug.shortId,
+      id: "1020416981164433545", type: "Story", title: "【S2】【运营活动】需求界面", processedAt: "2026-10-13 10:00:00" });
+    const state = capturedState([bug, story]);
+    const period = { start: "2026-10-12", end: "2026-10-18" };
+    const candidates = await Promise.all([
+      ["界面", 800, 600, "#206aa3"], ["相同截图", 800, 600, "#206aa3"],
+      ["版本号", 920, 32, "#333333"], ["P4V", 1000, 650, "#f2f2f2"],
+      ["其他界面", 800, 600, "#f08015"],
+    ].map(async ([name, width, height, background]) => {
+      const absolutePath = path.join(root, name + ".png");
+      await sharp({ create: { width, height, channels: 3, background } }).png().toFile(absolutePath);
+      return { absolutePath, fileName: name + ".png", bugId: bug.shortId, title: bug.title,
+        width, height, source: "描述", url: bug.url, mimeType: "image/png",
+        sourceKey: name === "其他界面" ? story.key : bug.key };
+    }));
+    const output = path.join(root, "month.xlsx");
+    const stats = await writeExport(output, "xlsx", state, period, false,
+      path.join(projectRoot, "app/tapd-report/monthly-template.xlsx"), candidates);
+    assert.equal(stats.imageCount, 2);
+    const parts = unzipSync(await readFile(output));
+    const sheet = strFromU8(parts["xl/worksheets/sheet1.xml"]);
+    assert.match(sheet, /<c r="M2"[^>]* vm="1"/);
+    assert.match(sheet, /<c r="M3"[^>]* vm="2"/);
+    assert.equal(Object.keys(parts).filter(name => name.startsWith("xl/media/")).length, 2);
+    assert.ok(parts["xl/richData/_rels/richValueRel.xml.rels"]);
+    assert.equal(parts["xl/worksheets/sheet2.xml"], undefined);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(output);
+    assert.equal(workbook.worksheets[0].getCell("A2").value.includes("示例问题"), true);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test("标题缺少 S 等级时从 Bug 修复分支补取，标题和人工选择优先", () => {
@@ -651,7 +743,7 @@ test("月报附图只选本次报表纳入的 Bug 图片，跳过排除项和视
   }]);
 });
 
-test("月报 Excel 可在独立工作表嵌入完整 Bug 图片并保留原表", async () => {
+test("月报 Excel 可将 PNG 和 WebP 写成原生单元格图片并保留原表", async () => {
   const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "ngr-monthly-images-"));
   try {
     const source = path.join(temporaryRoot, "截图.png");
@@ -670,16 +762,11 @@ test("月报 Excel 可在独立工作表嵌入完整 Bug 图片并保留原表",
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.readFile(output);
     assert.equal(workbook.worksheets[0].getCell("A2").value.toString().includes("示例问题"), true);
-    const appendix = workbook.getWorksheet("Bug图片附件");
-    assert.ok(appendix);
-    assert.equal(appendix.getCell("A2").value.text, "#164433540");
-    assert.equal(appendix.getImages().length, 2);
-    const image = workbook.getImage(Number(appendix.getImages()[0].imageId));
-    assert.equal((await sharp(image.buffer).metadata()).width, 900);
-    assert.deepEqual(image.buffer, await readFile(source));
-    const converted = workbook.getImage(Number(appendix.getImages()[1].imageId));
-    assert.equal(converted.extension, "png");
-    assert.equal((await sharp(converted.buffer).metadata()).width, 500);
+    assert.equal(workbook.worksheets.length, 1);
+    const parts = unzipSync(await readFile(output));
+    assert.equal((await sharp(parts["xl/media/image1.jpeg"]).metadata()).width, 900);
+    assert.equal((await sharp(parts["xl/media/image2.jpeg"]).metadata()).width, 500);
+    assert.match(strFromU8(parts["xl/metadata.xml"]), /<valueMetadata count="2">/);
   } finally { await rm(temporaryRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 });
 
@@ -773,7 +860,23 @@ test("TAPD 子窗口只接受自身主框架请求并清理 IPC", async () => {
       close() {},
     };
     const exportRequest = { kind: "xlsx", period: { start: "2026-10-12", end: "2026-10-18" }, draft: false, includeBugImages: true };
-    await assert.rejects(() => handlers.get("tapd:export")(trustedEvent, exportRequest), /没有已提取的 Bug 图片/);
+    let fetched = 0;
+    let temporaryImages;
+    service.collector.extractBugImages = async (tickets, output, options) => {
+      fetched++;
+      temporaryImages = output;
+      assert.equal(options.imagesOnly, true);
+      assert.equal(options.account, reportState.capture.account);
+      const folder = path.join(output, `${tickets[0].storageId}-示例问题`);
+      await mkdir(folder, { recursive: true });
+      await sharp({ create: { width: 900, height: 600, channels: 3, background: "blue" } })
+        .png().toFile(path.join(folder, "01-描述-截图.png"));
+      return { failedCount: 0, canceled: false };
+    };
+    const automatic = await handlers.get("tapd:export")(trustedEvent, exportRequest);
+    assert.equal(fetched, 1);
+    assert.match(strFromU8(unzipSync(await readFile(automatic))["xl/worksheets/sheet1.xml"]), /<c r="M2"[^>]* vm="1"/);
+    await assert.rejects(() => readdir(temporaryImages), { code: "ENOENT" });
     const mediaRoot = path.join(temporaryRoot, "TAPD-Bug媒体--2026-10-12至2026-10-18");
     const ticketFolder = path.join(mediaRoot, "164433540-示例问题");
     await mkdir(ticketFolder, { recursive: true });
@@ -781,9 +884,8 @@ test("TAPD 子窗口只接受自身主框架请求并清理 IPC", async () => {
       .toFile(path.join(ticketFolder, "01-描述-截图.png"));
     reportState.exports.push({ path: mediaRoot, kind: "bug-media", draft: false, at: "2026-10-18" });
     const exported = await handlers.get("tapd:export")(trustedEvent, exportRequest);
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.readFile(exported);
-    assert.equal(workbook.getWorksheet("Bug图片附件").getImages().length, 1);
+    assert.equal(fetched, 1);
+    assert.match(strFromU8(unzipSync(await readFile(exported))["xl/worksheets/sheet1.xml"]), /<c r="M2"[^>]* vm="1"/);
     await assert.rejects(
       () => handlers.get("tapd:load")({ sender: child.webContents, senderFrame: { routingId: 8, url: child.webContents.mainFrame.url } }),
       /不受信任/,

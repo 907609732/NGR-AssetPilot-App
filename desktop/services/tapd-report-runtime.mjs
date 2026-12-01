@@ -100,6 +100,7 @@ function isNoiseTag(tag) {
     tag
   ) || /^\d+\s*(?:GB?|×\d+|x\d+)$/i.test(tag);
 }
+var fashionCommercialTag = /^时装\s*[&＆]\s*商业化活动$/;
 function cleanTitle(raw, settings) {
   const source = raw.trim();
   const leading = source.match(/^(?:[【\[(（][^】\])）]+[】\])）]\s*)+/)?.[0] ?? "";
@@ -117,7 +118,9 @@ function cleanTitle(raw, settings) {
     ...new Set(matches.map((r) => r.category.trim()).filter(Boolean))
   ];
   let category = matchedCategories.length === 1 ? matchedCategories[0] : "";
-  if (!matches.length) {
+  if (!matches.length && tags.some((tag) => fashionCommercialTag.test(tag))) {
+    category = "\u5546\u4E1A\u5316";
+  } else if (!matches.length) {
     const categories = /* @__PURE__ */ new Set();
     for (const tag of tags) {
       if (/^(活动|活动中心|运营活动)$/.test(tag)) categories.add("\u8FD0\u8425\u6D3B\u52A8");
@@ -132,7 +135,7 @@ function cleanTitle(raw, settings) {
   }
   title = title.replace(/[【\[]([^】\]]+)[】\]]/g, (whole, tag) => {
     const t = tag.trim();
-    return isNoiseTag(t) || /^(活动|活动中心|运营活动|商业化|系统)$/.test(t) || !!category && t === "\u65F6\u88C5&\u5546\u4E1A\u5316\u6D3B\u52A8" ? "" : whole;
+    return isNoiseTag(t) || /^(活动|活动中心|运营活动|商业化|系统)$/.test(t) || !!category && fashionCommercialTag.test(t) ? "" : whole;
   }).trim();
   const prefix = title.match(/^(?:[【\[][^】\]]+[】\]]\s*)+/)?.[0] ?? "";
   if (prefix) {
@@ -497,13 +500,13 @@ var LocalStore = class _LocalStore {
       throw error;
     }
   }
-  recordExport(path3, kind, draft) {
+  recordExport(path4, kind, draft) {
     this.db.run(
       "INSERT INTO exports(account,at,path,kind,draft) VALUES (?,?,?,?,?)",
       [
         this.load().capture?.account ?? "",
         (/* @__PURE__ */ new Date()).toISOString(),
-        path3,
+        path4,
         kind,
         Number(draft)
       ]
@@ -536,7 +539,7 @@ var LocalStore = class _LocalStore {
 
 // integrations/tapd-report/src/main/bug-media.ts
 import { createHash } from "node:crypto";
-import { open, readdir, realpath, stat } from "node:fs/promises";
+import { open, readFile, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
 // node_modules/yocto-queue/index.js
@@ -751,7 +754,7 @@ async function inspectFile(root, outputPath, folder, name) {
   if (!details?.isFile() || details.size <= 0 || details.size > (kind === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) return null;
   let width = 0, height = 0, mimeType = "";
   if (kind === "image") {
-    const metadata = await sharp(absolutePath, { animated: false, limitInputPixels: 25e7 }).metadata().catch(() => null);
+    const metadata = await sharp(await readFile(absolutePath), { animated: false, limitInputPixels: 25e7 }).metadata().catch(() => null);
     if (!metadata?.format) return null;
     width = metadata.width ?? 0;
     height = metadata.height ?? 0;
@@ -969,7 +972,13 @@ function readTapdDOM() {
     ...document.querySelectorAll(
       ".tapd-filter-item__value:not(.tapd-filter-item__value--empty)"
     )
-  ].map((e) => text(e));
+  ].map((e) => {
+    const field = e.closest(".tapd-filter-item");
+    return {
+      label: text(field?.querySelector(".tapd-filter-item__label,.tapd-filter-item__name,.tapd-filter-item__title") ?? field?.firstElementChild),
+      value: text(e)
+    };
+  });
   const keyword = document.querySelector(
     ".tapd-filter-item--keyword input"
   )?.value ?? "";
@@ -984,6 +993,9 @@ function readTapdDOM() {
     items,
     invalid
   };
+}
+function isCurrentOwnerFilter(filter, account) {
+  return Boolean(account) && /^处理人[：:]?$/.test(filter.label) && filter.value === account;
 }
 
 // integrations/tapd-report/src/main/capture-range.ts
@@ -1026,7 +1038,7 @@ async function collectPage(page, scope, check, progress, settle) {
     if (!dom.account || capture.account && capture.account !== dom.account)
       throw new Error("\u767B\u5F55\u5DF2\u5931\u6548\u6216\u8D26\u53F7\u53D1\u751F\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55\u540E\u6293\u53D6");
     if (dom.active !== "\u5DF2\u529E") throw new Error("\u5DF2\u79BB\u5F00\u5DF2\u529E\u9875\u9762\uFF0C\u8BF7\u91CD\u65B0\u6293\u53D6");
-    if (dom.scopes.some((s) => s !== "\u6240\u6709") || dom.filters.length || dom.keyword)
+    if (dom.scopes.some((s) => s !== "\u6240\u6709") || dom.filters.some((filter) => !isCurrentOwnerFilter(filter, dom.account)) || dom.keyword)
       throw new Error("TAPD \u7B5B\u9009\u6761\u4EF6\u53D1\u751F\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6293\u53D6");
   };
   const announce = (group) => progress({
@@ -1177,7 +1189,7 @@ async function collectPage(page, scope, check, progress, settle) {
 import { createHash as createHash2, randomUUID as randomUUID2 } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { constants, existsSync as existsSync2 } from "node:fs";
-import { copyFile, mkdir, open as open2, readdir as readdir2, realpath as realpath2, rm, stat as stat2, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, open as open2, readFile as readFile2, readdir as readdir2, realpath as realpath2, rm, stat as stat2, writeFile } from "node:fs/promises";
 import { isIP } from "node:net";
 import path2 from "node:path";
 import sharp2 from "sharp";
@@ -1315,29 +1327,40 @@ function selectBugImageTickets(state, period) {
     throw new Error("\u5F53\u524D\u91C7\u96C6\u5C1A\u672A\u5B8C\u6210\uFF0C\u8BF7\u91CD\u65B0\u6293\u53D6\u6240\u9009\u65E5\u671F\u540E\u518D\u63D0\u53D6\u56FE\u7247");
   if (!captureCovers(state.capture, period))
     throw new Error("\u6240\u9009\u65E5\u671F\u8D85\u51FA\u5F53\u524D\u91C7\u96C6\u8303\u56F4\uFF0C\u8BF7\u5148\u6293\u53D6\u6240\u9009\u65E5\u671F");
+  const tickets = selectImageTickets(state, period, false);
+  if (!tickets.length) throw new Error("\u5F53\u524D\u65E5\u671F\u8303\u56F4\u6CA1\u6709 Bug \u5355");
+  if (tickets.length > MAX_BUGS)
+    throw new Error(`\u5F53\u524D\u8303\u56F4\u6709 ${tickets.length} \u4E2A Bug\uFF0C\u5355\u6B21\u6700\u591A\u63D0\u53D6 ${MAX_BUGS} \u4E2A`);
+  return tickets;
+}
+function selectMonthlyImageTickets(state, period) {
+  dateRange(period?.start, period?.end);
+  return state.capture ? selectImageTickets(state, period, true) : [];
+}
+function selectImageTickets(state, period, monthly) {
   const report = buildReport(state, period);
+  const included = new Set(report.entries.flatMap((entry) => entry.sourceKeys));
   const tickets = /* @__PURE__ */ new Map();
   for (const item of report.items) {
-    if (String(item.type).toLowerCase() !== "bug") continue;
+    const type = item.type.toLowerCase();
+    if (monthly ? !included.has(item.key) || !["bug", "story", "task"].includes(type) : type !== "bug") continue;
     const parsed = new URL(item.url, TAPD_ORIGIN);
     const match = parsed.pathname.match(
-      /^\/tapd_fe\/(\d+)\/bug\/(?:detail\/)?(\d+)\/?$/i
+      /^\/tapd_fe\/(\d+)\/(bug|story|task)\/(?:detail\/)?(\d+)\/?$/i
     );
-    if (parsed.protocol !== "https:" || parsed.hostname !== "tapd.tencent.com" || !match || match[1] !== item.workspaceId || match[2] !== item.id)
-      throw new Error(`Bug #${item.shortId} \u7684 TAPD \u94FE\u63A5\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u6293\u53D6`);
-    const key = `${item.workspaceId}:${item.id}`;
+    if (parsed.protocol !== "https:" || parsed.hostname !== "tapd.tencent.com" || !match || match[1] !== item.workspaceId || match[2].toLowerCase() !== type || match[3] !== item.id)
+      throw new Error(`\u5355\u636E #${item.shortId} \u7684 TAPD \u94FE\u63A5\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u6293\u53D6`);
+    const key = `${item.workspaceId}:${type}:${item.id}`;
     if (!tickets.has(key))
       tickets.set(key, {
         id: item.id,
         shortId: item.shortId,
         workspaceId: item.workspaceId,
         title: item.cleanTitle || item.title,
-        url: parsed.href
+        url: parsed.href,
+        ...monthly ? { sourceKey: item.key } : {}
       });
   }
-  if (!tickets.size) throw new Error("\u5F53\u524D\u65E5\u671F\u8303\u56F4\u6CA1\u6709 Bug \u5355");
-  if (tickets.size > MAX_BUGS)
-    throw new Error(`\u5F53\u524D\u8303\u56F4\u6709 ${tickets.size} \u4E2A Bug\uFF0C\u5355\u6B21\u6700\u591A\u63D0\u53D6 ${MAX_BUGS} \u4E2A`);
   return [...tickets.values()];
 }
 function readBugImagesDOM() {
@@ -1684,7 +1707,7 @@ async function fetchOnce(context, rawUrl, referer, temporaryDirectory, signal) {
       if (detected) format = detected.format;
       else {
         try {
-          const metadata = await sharp2(temporaryPath, { animated: false, limitInputPixels: 25e7 }).metadata();
+          const metadata = await sharp2(await readFile2(temporaryPath), { animated: false, limitInputPixels: 25e7 }).metadata();
           if (!metadata.format) throw new Error();
           format = metadata.format;
         } catch {
@@ -1783,7 +1806,7 @@ function csvCell(value) {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 async function writeManifest(root, rows) {
-  const header = [
+  const header2 = [
     "Bug\u5355\u53F7",
     "\u6807\u9898",
     "\u6765\u6E90\u4F4D\u7F6E",
@@ -1794,7 +1817,7 @@ async function writeManifest(root, rows) {
     "\u5931\u8D25\u539F\u56E0"
   ];
   const lines = [
-    header,
+    header2,
     ...rows.map((row) => [
       row.bugId,
       row.title,
@@ -1827,6 +1850,13 @@ async function extractBugImagesToDirectory(input) {
       if (/\/ptlogin\/|\/login(?:[/?]|$)/i.test(targetPage.url()))
         throw new Error("TAPD \u767B\u5F55\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55\u540E\u518D\u8BD5");
     };
+    const checkTicket = () => {
+      const route = (url) => {
+        const { origin, pathname } = new URL(url);
+        return origin + pathname.replace(/\/(bug|story|task)\/detail\//, "/$1/").replace(/\/$/, "");
+      };
+      if (route(targetPage.url()) !== route(ticket.url)) throw new Error("TAPD \u6253\u5F00\u4E86\u5176\u4ED6\u5355\u636E\uFF0C\u5DF2\u8DF3\u8FC7");
+    };
     checkLogin();
     try {
       await targetPage.locator(".bug-detail .detail-container-content,.bug-detail .detail-item__content-wrapper,.detail-container-content,.detail-item__content-wrapper").first().waitFor({ state: "visible", timeout: 15e3 });
@@ -1847,8 +1877,11 @@ async function extractBugImagesToDirectory(input) {
     }
     if (isStopped2()) return [];
     checkLogin();
+    checkTicket();
     const records = await revealAllImageContent(targetPage, isStopped2);
     if (isStopped2()) return [];
+    checkLogin();
+    checkTicket();
     return normalizeBugImageCandidates(records, targetPage.url());
   });
   await mkdir(outputPath, { recursive: false });
@@ -1882,10 +1915,11 @@ async function extractBugImagesToDirectory(input) {
   async function processTicket(targetPage, ticketIndex) {
     const ticket = tickets[ticketIndex];
     const rows = rowsByTicket[ticketIndex];
-    const ticketDir = path2.join(outputPath, sanitizePathPart(ticket.shortId, "Bug") + "-" + sanitizePathPart(ticket.title, "\u672A\u547D\u540D", 70));
+    const storageId = ticket.storageId ?? ticket.shortId;
+    const ticketDir = path2.join(outputPath, sanitizePathPart(storageId, "Bug") + "-" + sanitizePathPart(ticket.title, "\u672A\u547D\u540D", 70));
     await mkdir(ticketDir, { recursive: false });
     const row = (source, originalUrl, values) => ({
-      bugId: ticket.shortId,
+      bugId: storageId,
       title: ticket.title,
       source,
       originalUrl,
@@ -1897,8 +1931,9 @@ async function extractBugImagesToDirectory(input) {
     });
     let candidates;
     try {
-      emit("\u6B63\u5728\u8BFB\u53D6 Bug #" + ticket.shortId + "\uFF08\u5B8C\u6210 " + completed + "/" + tickets.length + "\uFF09");
+      emit("\u6B63\u5728\u8BFB\u53D6\u5355\u636E #" + ticket.shortId + "\uFF08\u5B8C\u6210 " + completed + "/" + tickets.length + "\uFF09");
       candidates = await readCandidates(targetPage, ticket, isStopped);
+      if (input.imagesOnly) candidates = candidates.filter((candidate) => candidate.mediaType !== "video");
     } catch (error) {
       if (isStopped()) return;
       failedCount++;
@@ -1938,7 +1973,7 @@ async function extractBugImagesToDirectory(input) {
         continue;
       }
       const downloaded = result.value;
-      if (downloaded.skipped) {
+      if (downloaded.skipped || input.imagesOnly && (downloaded.mediaType === "video" || /^video\//i.test(downloaded.contentType))) {
         rows.push(row(candidate.source, candidate.urls[0], { status: "\u8DF3\u8FC7\u975E\u5A92\u4F53\u9644\u4EF6" }));
         continue;
       }
@@ -1965,7 +2000,7 @@ async function extractBugImagesToDirectory(input) {
         failedCount++;
         rows.push(row(candidate.source, candidate.urls[0], { error: asMessage(error) }));
       }
-      emit("\u6B63\u5728\u63D0\u53D6 Bug #" + ticket.shortId + " \u5A92\u4F53\uFF08" + (index + 1) + "/" + candidates.length + "\uFF09");
+      emit("\u6B63\u5728\u63D0\u53D6\u5355\u636E #" + ticket.shortId + " \u5A92\u4F53\uFF08" + (index + 1) + "/" + candidates.length + "\uFF09");
     }
   }
   try {
@@ -1979,7 +2014,7 @@ async function extractBugImagesToDirectory(input) {
           failedCount++;
           const ticket = tickets[index];
           rowsByTicket[index].push({
-            bugId: ticket.shortId,
+            bugId: ticket.storageId ?? ticket.shortId,
             title: ticket.title,
             source: "\u5355\u636E",
             originalUrl: ticket.url,
@@ -2117,13 +2152,15 @@ var TapdCollector = class {
     if (this.running) throw new Error("\u5DF2\u6709\u91C7\u96C6\u6216\u56FE\u7247\u63D0\u53D6\u6B63\u5728\u8FDB\u884C");
     await this.authenticatedPage();
   }
-  async extractBugImages(tickets, outputPath) {
+  async extractBugImages(tickets, outputPath, options = {}) {
     if (this.running) throw new Error("\u5DF2\u6709\u91C7\u96C6\u6216\u56FE\u7247\u63D0\u53D6\u6B63\u5728\u8FDB\u884C");
     this.running = true;
     this.stopped = false;
     const detailPages = [];
     try {
       const page = await this.authenticatedPage();
+      if (options.account && await page.locator(".avatar-nav[title]").first().getAttribute("title") !== options.account)
+        throw new Error("TAPD \u767B\u5F55\u8D26\u53F7\u5DF2\u53D8\u5316\uFF0C\u8BF7\u7528\u5F53\u524D\u8D26\u53F7\u91CD\u65B0\u6293\u53D6\u540E\u518D\u5BFC\u51FA");
       for (let index = 0; index < Math.min(2, tickets.length) && !this.stopped; index++) {
         const detailPage = await this.context.newPage();
         detailPages.push(detailPage);
@@ -2138,7 +2175,8 @@ var TapdCollector = class {
         tickets,
         outputPath,
         progress: (progress) => this.progress(progress),
-        stopped: () => this.stopped
+        stopped: () => this.stopped,
+        imagesOnly: options.imagesOnly
       });
     } finally {
       await Promise.allSettled(detailPages.map((page) => page.close()));
@@ -2193,8 +2231,10 @@ var TapdCollector = class {
           ".tapd-filter-item__value:not(.tapd-filter-item__value--empty)"
         )
       });
-      if (!await active.count()) break;
-      await active.first().locator(".close-field").click();
+      const { filters, account } = await page.evaluate(readTapdDOM);
+      const index = filters.findIndex((filter) => !isCurrentOwnerFilter(filter, account));
+      if (index < 0) break;
+      await active.nth(index).locator(".close-field").click();
       await this.settle(page);
     }
     if (await page.locator(".tapd-filter__body").isVisible())
@@ -2305,19 +2345,1210 @@ var TapdCollector = class {
 
 // integrations/tapd-report/src/main/exporter.ts
 import ExcelJS from "exceljs";
-import sharp3 from "sharp";
 import { existsSync as existsSync3 } from "node:fs";
-import { readFile, writeFile as writeFile2 } from "node:fs/promises";
+import { writeFile as writeFile2 } from "node:fs/promises";
 import { dirname as dirname2, extname, basename, join as join2 } from "node:path";
+
+// integrations/tapd-report/src/main/monthly-images.ts
+import { execFile } from "node:child_process";
+import { createHash as createHash3 } from "node:crypto";
+import { readFile as readFile3 } from "node:fs/promises";
+import path3 from "node:path";
+import sharp3 from "sharp";
+var imageOptions = { animated: false, limitInputPixels: 25e7 };
+var supportCaptureName = /(?:^|[-_\s])(?:p4v|perforce|changelist|版本号|构建号|提交记录)(?:[-_.\s]|$)/i;
+var toolCaptureText = /\b(?:p4v|perforce|helix\s+core|changelists?|swarm|unreal\s+editor|current depot or workspace)\b|提交的更改|仓库路径|内容浏览器|企业微信|修改历史|当前处理人|创建时间.{0,35}处理人/is;
+var recognizeDesktop = `
+$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
+$null = [Windows.Storage.Streams.IRandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics.Imaging,ContentType=WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime]
+$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+  $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and
+  $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation*'
+} | Select-Object -First 1
+function Wait-Runtime($operation, $type) {
+  $task = $asTask.MakeGenericMethod($type).Invoke($null, @($operation))
+  $task.GetAwaiter().GetResult()
+}
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+$paths = ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd())
+$result = foreach ($filePath in $paths) {
+  $stream = $null
+  $bitmap = $null
+  try {
+    $file = Wait-Runtime ([Windows.Storage.StorageFile]::GetFileFromPathAsync($filePath)) ([Windows.Storage.StorageFile])
+    $stream = Wait-Runtime ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+    $decoder = Wait-Runtime ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    if ($decoder.PixelWidth -gt [Windows.Media.Ocr.OcrEngine]::MaxImageDimension -or $decoder.PixelHeight -gt [Windows.Media.Ocr.OcrEngine]::MaxImageDimension) { '' ; continue }
+    $bitmap = Wait-Runtime ($decoder.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied)) ([Windows.Graphics.Imaging.SoftwareBitmap])
+    (Wait-Runtime ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])).Text
+  } catch { '' }
+  finally {
+    if ($bitmap) { $bitmap.Dispose() }
+    if ($stream) { $stream.Dispose() }
+  }
+}
+[Console]::Write((ConvertTo-Json -InputObject @($result) -Compress))
+`;
+async function readDesktopText(files) {
+  if (!files.length || process.platform !== "win32" || !process.env.SystemRoot) return [];
+  const executable = path3.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const encoded = Buffer.from(recognizeDesktop, "utf16le").toString("base64");
+  return new Promise((resolve) => {
+    const child = execFile(
+      executable,
+      ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+      { windowsHide: true, timeout: 4e4, maxBuffer: 1024 * 1024 },
+      (error, stdout) => {
+        if (error) {
+          resolve([]);
+          return;
+        }
+        try {
+          resolve(JSON.parse(stdout));
+        } catch {
+          resolve([]);
+        }
+      }
+    );
+    child.stdin?.on("error", () => {
+    });
+    child.stdin?.end(JSON.stringify(files));
+  });
+}
+async function inspect(source) {
+  const pipeline = sharp3(await readFile3(source.absolutePath), imageOptions);
+  const metadata = await pipeline.metadata();
+  const { width, height } = metadata.autoOrient;
+  if (!width || !height) throw new Error("\u56FE\u7247\u5C3A\u5BF8\u65E0\u6548");
+  const ratio = Math.max(width / height, height / width);
+  if (Math.min(width, height) <= 145 && ratio >= 5.5 || supportCaptureName.test(source.fileName))
+    return null;
+  const sample = await pipeline.rotate().flatten({ background: "white" }).toColourspace("srgb").resize(96, 54, { fit: "fill" }).removeAlpha().raw().toBuffer();
+  let white = 0, bright = 0, colorful = 0, darkTop = 0, darkBottom = 0;
+  for (let i = 0; i < sample.length; i += 3) {
+    const max2 = Math.max(sample[i], sample[i + 1], sample[i + 2]);
+    const min = Math.min(sample[i], sample[i + 1], sample[i + 2]);
+    if (min >= 225 && max2 - min < 24) white++;
+    if (min >= 170 && max2 - min < 80) bright++;
+    if (max2 - min > 33 && max2 > 75) colorful++;
+    if (max2 <= 90 && max2 - min <= 28) {
+      if (i < 96 * 3 * 5) darkTop++;
+      else if (i >= 96 * 3 * 49) darkBottom++;
+    }
+  }
+  const pixels = sample.length / 3;
+  if (white / pixels > 0.78 && colorful / pixels < 0.12) return null;
+  const lightBackground = bright / pixels > 0.6;
+  const desktopFrame = darkTop > 96 * 3.5 && darkBottom > 96 * 3.5;
+  return { source, width, height, sample, lightBackground, needsOcr: colorful / pixels < 0.33 || lightBackground || desktopFrame || height <= 145 && ratio >= 4 };
+}
+function nearlyIdentical(a, b) {
+  let difference = 0, changed = 0;
+  for (let i = 0; i < a.length; i += 3) {
+    const r = Math.abs(a[i] - b[i]), g = Math.abs(a[i + 1] - b[i + 1]), blue = Math.abs(a[i + 2] - b[i + 2]);
+    difference += r + g + blue;
+    if (Math.max(r, g, blue) > 34) changed++;
+    if (difference > a.length * 1.35 || changed > a.length / 3 * 0.012) return false;
+  }
+  return difference / a.length <= 1.35 && changed / (a.length / 3) <= 0.012;
+}
+async function prepareMonthlyImages(sources) {
+  const limit = pLimit(3);
+  const inspected = await Promise.all(sources.map((source) => limit(async () => {
+    try {
+      return await inspect(source);
+    } catch {
+      return void 0;
+    }
+  })));
+  let failedCount = inspected.filter((image) => image === void 0).length;
+  const candidates = inspected.filter((image) => !!image);
+  const uncertain = candidates.filter((image) => image.needsOcr);
+  const texts = await readDesktopText(uncertain.map(({ source }) => source.absolutePath));
+  const toolImages = new Set(uncertain.filter((candidate, i) => {
+    const text = (texts[i] ?? "").replace(new RegExp("(?<=\\p{Script=Han})\\s+(?=\\p{Script=Han})", "gu"), "");
+    const paths = text.match(/\/\s*\/\s*[\w.-]+\s*\/\s*[\w.-]+/g) ?? [];
+    const editorTools = text.match(/\b(?:DataTable|CookedAsset|FX_editor|PixUI|AudioMenu|NGRTools|PXDevHub)\b/gi) ?? [];
+    const designSheet = /子活动主页.{0,250}(?:角色名字七个字|角色名七个字)/s.test(text);
+    const conversation = candidate.lightBackground && /tapd\.tencent\.com\/|\bPM\s*@|聊天记录|群聊成员/i.test(text);
+    const versionCrop = candidate.height <= 145 && /\bk8s[-\s]operator\b|构建号/i.test(text);
+    return toolCaptureText.test(text) || paths.length >= 2 || editorTools.length >= 2 || designSheet || conversation || versionCrop;
+  }));
+  const seen = /* @__PURE__ */ new Set();
+  const kept = [];
+  const images = [];
+  for (const candidate of candidates) {
+    if (toolImages.has(candidate)) continue;
+    const { sample, width, height, source } = candidate;
+    const hash = createHash3("sha256").update(`${width}x${height}\0`).update(sample).digest("hex");
+    if (seen.has(hash) || kept.some((image) => Math.abs(width / height / (image.width / image.height) - 1) <= 0.035 && nearlyIdentical(sample, image.sample))) continue;
+    try {
+      const data = await sharp3(await readFile3(source.absolutePath), imageOptions).rotate().flatten({ background: "white" }).resize({ width: 2560, height: 2560, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 91, chromaSubsampling: "4:4:4" }).toBuffer();
+      images.push({ source, data });
+      seen.add(hash);
+      kept.push(candidate);
+    } catch {
+      failedCount++;
+    }
+  }
+  return { images, failedCount };
+}
+
+// node_modules/fflate/esm/index.mjs
+import { createRequire as createRequire2 } from "module";
+var require3 = createRequire2("/");
+var _a;
+var Worker;
+var isMarkedAsUntransferable;
+try {
+  _a = require3("worker_threads"), Worker = _a.Worker, isMarkedAsUntransferable = _a.isMarkedAsUntransferable;
+} catch (e) {
+}
+var u8 = Uint8Array;
+var u16 = Uint16Array;
+var i32 = Int32Array;
+var fleb = new u8([
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  2,
+  2,
+  2,
+  2,
+  3,
+  3,
+  3,
+  3,
+  4,
+  4,
+  4,
+  4,
+  5,
+  5,
+  5,
+  5,
+  0,
+  /* unused */
+  0,
+  0,
+  /* impossible */
+  0
+]);
+var fdeb = new u8([
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  2,
+  2,
+  3,
+  3,
+  4,
+  4,
+  5,
+  5,
+  6,
+  6,
+  7,
+  7,
+  8,
+  8,
+  9,
+  9,
+  10,
+  10,
+  11,
+  11,
+  12,
+  12,
+  13,
+  13,
+  /* unused */
+  0,
+  0
+]);
+var clim = new u8([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
+var freb = function(eb, start) {
+  var b = new u16(31);
+  for (var i = 0; i < 31; ++i) {
+    b[i] = start += 1 << eb[i - 1];
+  }
+  var r = new i32(b[30]);
+  for (var i = 1; i < 30; ++i) {
+    for (var j = b[i]; j < b[i + 1]; ++j) {
+      r[j] = j - b[i] << 5 | i;
+    }
+  }
+  return { b, r };
+};
+var _a = freb(fleb, 2);
+var fl = _a.b;
+var revfl = _a.r;
+fl[28] = 258, revfl[258] = 28;
+var _b = freb(fdeb, 0);
+var fd = _b.b;
+var revfd = _b.r;
+var rev = new u16(32768);
+for (i = 0; i < 32768; ++i) {
+  x = (i & 43690) >> 1 | (i & 21845) << 1;
+  x = (x & 52428) >> 2 | (x & 13107) << 2;
+  x = (x & 61680) >> 4 | (x & 3855) << 4;
+  rev[i] = ((x & 65280) >> 8 | (x & 255) << 8) >> 1;
+}
+var x;
+var i;
+var hMap = (function(cd, mb, r) {
+  var s = cd.length;
+  var i = 0;
+  var l = new u16(mb);
+  for (; i < s; ++i) {
+    if (cd[i])
+      ++l[cd[i] - 1];
+  }
+  var le = new u16(mb);
+  for (i = 1; i < mb; ++i) {
+    le[i] = le[i - 1] + l[i - 1] << 1;
+  }
+  var co;
+  if (r) {
+    co = new u16(1 << mb);
+    var rvb = 15 - mb;
+    for (i = 0; i < s; ++i) {
+      if (cd[i]) {
+        var sv = i << 4 | cd[i];
+        var r_1 = mb - cd[i];
+        var v = le[cd[i] - 1]++ << r_1;
+        for (var m = v | (1 << r_1) - 1; v <= m; ++v) {
+          co[rev[v] >> rvb] = sv;
+        }
+      }
+    }
+  } else {
+    co = new u16(s);
+    for (i = 0; i < s; ++i) {
+      if (cd[i]) {
+        co[i] = rev[le[cd[i] - 1]++] >> 15 - cd[i];
+      }
+    }
+  }
+  return co;
+});
+var flt = new u8(288);
+for (i = 0; i < 144; ++i)
+  flt[i] = 8;
+var i;
+for (i = 144; i < 256; ++i)
+  flt[i] = 9;
+var i;
+for (i = 256; i < 280; ++i)
+  flt[i] = 7;
+var i;
+for (i = 280; i < 288; ++i)
+  flt[i] = 8;
+var i;
+var fdt = new u8(32);
+for (i = 0; i < 32; ++i)
+  fdt[i] = 5;
+var i;
+var flm = /* @__PURE__ */ hMap(flt, 9, 0);
+var flrm = /* @__PURE__ */ hMap(flt, 9, 1);
+var fdm = /* @__PURE__ */ hMap(fdt, 5, 0);
+var fdrm = /* @__PURE__ */ hMap(fdt, 5, 1);
+var max = function(a) {
+  var m = a[0];
+  for (var i = 1; i < a.length; ++i) {
+    if (a[i] > m)
+      m = a[i];
+  }
+  return m;
+};
+var bits = function(d, p, m) {
+  var o = p / 8 | 0;
+  return (d[o] | d[o + 1] << 8) >> (p & 7) & m;
+};
+var bits16 = function(d, p) {
+  var o = p / 8 | 0;
+  return (d[o] | d[o + 1] << 8 | d[o + 2] << 16) >> (p & 7);
+};
+var shft = function(p) {
+  return (p + 7) / 8 | 0;
+};
+var slc = function(v, s, e) {
+  if (s == null || s < 0)
+    s = 0;
+  if (e == null || e > v.length)
+    e = v.length;
+  return new u8(v.subarray(s, e));
+};
+var ec = [
+  "unexpected EOF",
+  "invalid block type",
+  "invalid length/literal",
+  "invalid distance",
+  "stream finished",
+  "no stream handler",
+  ,
+  // determined by compression function
+  "no callback",
+  "invalid UTF-8 data",
+  "extra field too long",
+  "date not in range 1980-2099",
+  "filename too long",
+  "stream finishing",
+  "invalid zip data"
+  // determined by unknown compression method
+];
+var err = function(ind, msg, nt) {
+  var e = new Error(msg || ec[ind]);
+  e.code = ind;
+  if (Error.captureStackTrace)
+    Error.captureStackTrace(e, err);
+  if (!nt)
+    throw e;
+  return e;
+};
+var inflt = function(dat, st, buf, dict) {
+  var sl = dat.length, dl = dict ? dict.length : 0;
+  if (!sl || st.f && !st.l)
+    return buf || new u8(0);
+  var noBuf = !buf;
+  var resize = noBuf || st.i != 2;
+  var noSt = st.i;
+  if (noBuf)
+    buf = new u8(sl * 3);
+  var cbuf = function(l2) {
+    var bl = buf.length;
+    if (l2 > bl) {
+      var nbuf = new u8(Math.max(bl * 2, l2));
+      nbuf.set(buf);
+      buf = nbuf;
+    }
+  };
+  var final = st.f || 0, pos = st.p || 0, bt = st.b || 0, lm = st.l, dm = st.d, lbt = st.m, dbt = st.n;
+  var tbts = sl * 8;
+  do {
+    if (!lm) {
+      final = bits(dat, pos, 1);
+      var type = bits(dat, pos + 1, 3);
+      pos += 3;
+      if (!type) {
+        var s = shft(pos) + 4, l = dat[s - 4] | dat[s - 3] << 8, t = s + l;
+        if (t > sl) {
+          if (noSt)
+            err(0);
+          break;
+        }
+        if (resize)
+          cbuf(bt + l);
+        buf.set(dat.subarray(s, t), bt);
+        st.b = bt += l, st.p = pos = t * 8, st.f = final;
+        continue;
+      } else if (type == 1)
+        lm = flrm, dm = fdrm, lbt = 9, dbt = 5;
+      else if (type == 2) {
+        var hLit = bits(dat, pos, 31) + 257, hcLen = bits(dat, pos + 10, 15) + 4;
+        var tl = hLit + bits(dat, pos + 5, 31) + 1;
+        pos += 14;
+        var ldt = new u8(tl);
+        var clt = new u8(19);
+        for (var i = 0; i < hcLen; ++i) {
+          clt[clim[i]] = bits(dat, pos + i * 3, 7);
+        }
+        pos += hcLen * 3;
+        var clb = max(clt), clbmsk = (1 << clb) - 1;
+        var clm = hMap(clt, clb, 1);
+        for (var i = 0; i < tl; ) {
+          var r = clm[bits(dat, pos, clbmsk)];
+          pos += r & 15;
+          var s = r >> 4;
+          if (s < 16) {
+            ldt[i++] = s;
+          } else {
+            var c = 0, n = 0;
+            if (s == 16)
+              n = 3 + bits(dat, pos, 3), pos += 2, c = ldt[i - 1];
+            else if (s == 17)
+              n = 3 + bits(dat, pos, 7), pos += 3;
+            else if (s == 18)
+              n = 11 + bits(dat, pos, 127), pos += 7;
+            while (n--)
+              ldt[i++] = c;
+          }
+        }
+        var lt = ldt.subarray(0, hLit), dt = ldt.subarray(hLit);
+        lbt = max(lt);
+        dbt = max(dt);
+        lm = hMap(lt, lbt, 1);
+        dm = hMap(dt, dbt, 1);
+      } else
+        err(1);
+      if (pos > tbts) {
+        if (noSt)
+          err(0);
+        break;
+      }
+    }
+    if (resize)
+      cbuf(bt + 131072);
+    var lms = (1 << lbt) - 1, dms = (1 << dbt) - 1;
+    var lpos = pos;
+    for (; ; lpos = pos) {
+      var c = lm[bits16(dat, pos) & lms], sym = c >> 4;
+      pos += c & 15;
+      if (pos > tbts) {
+        if (noSt)
+          err(0);
+        break;
+      }
+      if (!c)
+        err(2);
+      if (sym < 256)
+        buf[bt++] = sym;
+      else if (sym == 256) {
+        lpos = pos, lm = null;
+        break;
+      } else {
+        var add = sym - 254;
+        if (sym > 264) {
+          var i = sym - 257, b = fleb[i];
+          add = bits(dat, pos, (1 << b) - 1) + fl[i];
+          pos += b;
+        }
+        var d = dm[bits16(dat, pos) & dms], dsym = d >> 4;
+        if (!d)
+          err(3);
+        pos += d & 15;
+        var dt = fd[dsym];
+        if (dsym > 3) {
+          var b = fdeb[dsym];
+          dt += bits16(dat, pos) & (1 << b) - 1, pos += b;
+        }
+        if (pos > tbts) {
+          if (noSt)
+            err(0);
+          break;
+        }
+        if (resize)
+          cbuf(bt + 131072);
+        var end = bt + add;
+        if (bt < dt) {
+          var shift = dl - dt, dend = Math.min(dt, end);
+          if (shift + bt < 0)
+            err(3);
+          for (; bt < dend; ++bt)
+            buf[bt] = dict[shift + bt];
+        }
+        for (; bt < end; ++bt)
+          buf[bt] = buf[bt - dt];
+      }
+    }
+    st.l = lm, st.p = lpos, st.b = bt, st.f = final;
+    if (lm)
+      final = 1, st.m = lbt, st.d = dm, st.n = dbt;
+  } while (!final);
+  return bt != buf.length && noBuf ? slc(buf, 0, bt) : buf.subarray(0, bt);
+};
+var wbits = function(d, p, v) {
+  v <<= p & 7;
+  var o = p / 8 | 0;
+  d[o] |= v;
+  d[o + 1] |= v >> 8;
+};
+var wbits16 = function(d, p, v) {
+  v <<= p & 7;
+  var o = p / 8 | 0;
+  d[o] |= v;
+  d[o + 1] |= v >> 8;
+  d[o + 2] |= v >> 16;
+};
+var hTree = function(d, mb) {
+  var t = [];
+  for (var i = 0; i < d.length; ++i) {
+    if (d[i])
+      t.push({ s: i, f: d[i] });
+  }
+  var s = t.length;
+  var t2 = t.slice();
+  if (!s)
+    return { t: et, l: 0 };
+  if (s == 1) {
+    var v = new u8(t[0].s + 1);
+    v[t[0].s] = 1;
+    return { t: v, l: 1 };
+  }
+  t.sort(function(a, b) {
+    return a.f - b.f;
+  });
+  t.push({ s: -1, f: 25001 });
+  var l = t[0], r = t[1], i0 = 0, i1 = 1, i2 = 2;
+  t[0] = { s: -1, f: l.f + r.f, l, r };
+  while (i1 != s - 1) {
+    l = t[t[i0].f < t[i2].f ? i0++ : i2++];
+    r = t[i0 != i1 && t[i0].f < t[i2].f ? i0++ : i2++];
+    t[i1++] = { s: -1, f: l.f + r.f, l, r };
+  }
+  var maxSym = t2[0].s;
+  for (var i = 1; i < s; ++i) {
+    if (t2[i].s > maxSym)
+      maxSym = t2[i].s;
+  }
+  var tr = new u16(maxSym + 1);
+  var mbt = ln(t[i1 - 1], tr, 0);
+  if (mbt > mb) {
+    var i = 0, dt = 0;
+    var lft = mbt - mb, cst = 1 << lft;
+    t2.sort(function(a, b) {
+      return tr[b.s] - tr[a.s] || a.f - b.f;
+    });
+    for (; i < s; ++i) {
+      var i2_1 = t2[i].s;
+      if (tr[i2_1] > mb) {
+        dt += cst - (1 << mbt - tr[i2_1]);
+        tr[i2_1] = mb;
+      } else
+        break;
+    }
+    dt >>= lft;
+    while (dt > 0) {
+      var i2_2 = t2[i].s;
+      if (tr[i2_2] < mb)
+        dt -= 1 << mb - tr[i2_2]++ - 1;
+      else
+        ++i;
+    }
+    for (; i >= 0 && dt; --i) {
+      var i2_3 = t2[i].s;
+      if (tr[i2_3] == mb) {
+        --tr[i2_3];
+        ++dt;
+      }
+    }
+    mbt = mb;
+  }
+  return { t: new u8(tr), l: mbt };
+};
+var ln = function(n, l, d) {
+  return n.s == -1 ? Math.max(ln(n.l, l, d + 1), ln(n.r, l, d + 1)) : l[n.s] = d;
+};
+var lc = function(c) {
+  var s = c.length;
+  while (s && !c[--s])
+    ;
+  var cl = new u16(++s);
+  var cli = 0, cln = c[0], cls = 1;
+  var w = function(v) {
+    cl[cli++] = v;
+  };
+  for (var i = 1; i <= s; ++i) {
+    if (c[i] == cln && i != s)
+      ++cls;
+    else {
+      if (!cln && cls > 2) {
+        for (; cls > 138; cls -= 138)
+          w(32754);
+        if (cls > 2) {
+          w(cls > 10 ? cls - 11 << 5 | 28690 : cls - 3 << 5 | 12305);
+          cls = 0;
+        }
+      } else if (cls > 3) {
+        w(cln), --cls;
+        for (; cls > 6; cls -= 6)
+          w(8304);
+        if (cls > 2)
+          w(cls - 3 << 5 | 8208), cls = 0;
+      }
+      while (cls--)
+        w(cln);
+      cls = 1;
+      cln = c[i];
+    }
+  }
+  return { c: cl.subarray(0, cli), n: s };
+};
+var clen = function(cf, cl) {
+  var l = 0;
+  for (var i = 0; i < cl.length; ++i)
+    l += cf[i] * cl[i];
+  return l;
+};
+var wfblk = function(out, pos, dat) {
+  var s = dat.length;
+  var o = shft(pos + 2);
+  out[o] = s & 255;
+  out[o + 1] = s >> 8;
+  out[o + 2] = out[o] ^ 255;
+  out[o + 3] = out[o + 1] ^ 255;
+  for (var i = 0; i < s; ++i)
+    out[o + i + 4] = dat[i];
+  return (o + 4 + s) * 8;
+};
+var wblk = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
+  wbits(out, p++, final);
+  ++lf[256];
+  var _a2 = hTree(lf, 15), dlt = _a2.t, mlb = _a2.l;
+  var _b2 = hTree(df, 15), ddt = _b2.t, mdb = _b2.l;
+  var _c = lc(dlt), lclt = _c.c, nlc = _c.n;
+  var _d = lc(ddt), lcdt = _d.c, ndc = _d.n;
+  var lcfreq = new u16(19);
+  for (var i = 0; i < lclt.length; ++i)
+    ++lcfreq[lclt[i] & 31];
+  for (var i = 0; i < lcdt.length; ++i)
+    ++lcfreq[lcdt[i] & 31];
+  var _e = hTree(lcfreq, 7), lct = _e.t, mlcb = _e.l;
+  var nlcc = 19;
+  for (; nlcc > 4 && !lct[clim[nlcc - 1]]; --nlcc)
+    ;
+  var flen = bl + 5 << 3;
+  var ftlen = clen(lf, flt) + clen(df, fdt) + eb;
+  var dtlen = clen(lf, dlt) + clen(df, ddt) + eb + 14 + 3 * nlcc + clen(lcfreq, lct) + 2 * lcfreq[16] + 3 * lcfreq[17] + 7 * lcfreq[18];
+  if (bs >= 0 && flen <= ftlen && flen <= dtlen)
+    return wfblk(out, p, dat.subarray(bs, bs + bl));
+  var lm, ll, dm, dl;
+  wbits(out, p, 1 + (dtlen < ftlen)), p += 2;
+  if (dtlen < ftlen) {
+    lm = hMap(dlt, mlb, 0), ll = dlt, dm = hMap(ddt, mdb, 0), dl = ddt;
+    var llm = hMap(lct, mlcb, 0);
+    wbits(out, p, nlc - 257);
+    wbits(out, p + 5, ndc - 1);
+    wbits(out, p + 10, nlcc - 4);
+    p += 14;
+    for (var i = 0; i < nlcc; ++i)
+      wbits(out, p + 3 * i, lct[clim[i]]);
+    p += 3 * nlcc;
+    var lcts = [lclt, lcdt];
+    for (var it = 0; it < 2; ++it) {
+      var clct = lcts[it];
+      for (var i = 0; i < clct.length; ++i) {
+        var len = clct[i] & 31;
+        wbits(out, p, llm[len]), p += lct[len];
+        if (len > 15)
+          wbits(out, p, clct[i] >> 5 & 127), p += clct[i] >> 12;
+      }
+    }
+  } else {
+    lm = flm, ll = flt, dm = fdm, dl = fdt;
+  }
+  for (var i = 0; i < li; ++i) {
+    var sym = syms[i];
+    if (sym > 255) {
+      var len = sym >> 18 & 31;
+      wbits16(out, p, lm[len + 257]), p += ll[len + 257];
+      if (len > 7)
+        wbits(out, p, sym >> 23 & 31), p += fleb[len];
+      var dst = sym & 31;
+      wbits16(out, p, dm[dst]), p += dl[dst];
+      if (dst > 3)
+        wbits16(out, p, sym >> 5 & 8191), p += fdeb[dst];
+    } else {
+      wbits16(out, p, lm[sym]), p += ll[sym];
+    }
+  }
+  wbits16(out, p, lm[256]);
+  return p + ll[256];
+};
+var deo = /* @__PURE__ */ new i32([65540, 131080, 131088, 131104, 262176, 1048704, 1048832, 2114560, 2117632]);
+var et = /* @__PURE__ */ new u8(0);
+var dflt = function(dat, lvl, plvl, pre, post, st) {
+  var s = st.z || dat.length;
+  var o = new u8(pre + s + 5 * (1 + Math.ceil(s / 7e3)) + post);
+  var w = o.subarray(pre, o.length - post);
+  var lst = st.l;
+  var pos = (st.r || 0) & 7;
+  if (lvl) {
+    if (pos)
+      w[0] = st.r >> 3;
+    var opt = deo[lvl - 1];
+    var n = opt >> 13, c = opt & 8191;
+    var msk_1 = (1 << plvl) - 1;
+    var prev = st.p || new u16(32768), head = st.h || new u16(msk_1 + 1);
+    var bs1_1 = Math.ceil(plvl / 3), bs2_1 = 2 * bs1_1;
+    var hsh = function(i2) {
+      return (dat[i2] ^ dat[i2 + 1] << bs1_1 ^ dat[i2 + 2] << bs2_1) & msk_1;
+    };
+    var syms = new i32(25e3);
+    var lf = new u16(288), df = new u16(32);
+    var lc_1 = 0, eb = 0, i = st.i || 0, li = 0, wi = st.w || 0, bs = 0;
+    for (; i + 2 < s; ++i) {
+      var hv = hsh(i);
+      var imod = i & 32767, pimod = head[hv];
+      prev[imod] = pimod;
+      head[hv] = imod;
+      if (wi <= i) {
+        var rem = s - i;
+        if ((lc_1 > 7e3 || li > 24576) && (rem > 423 || !lst)) {
+          pos = wblk(dat, w, 0, syms, lf, df, eb, li, bs, i - bs, pos);
+          li = lc_1 = eb = 0, bs = i;
+          for (var j = 0; j < 286; ++j)
+            lf[j] = 0;
+          for (var j = 0; j < 30; ++j)
+            df[j] = 0;
+        }
+        var l = 2, d = 0, ch_1 = c, dif = imod - pimod & 32767;
+        if (rem > 2 && hv == hsh(i - dif)) {
+          var maxn = Math.min(n, rem) - 1;
+          var maxd = Math.min(32767, i);
+          var ml = Math.min(258, rem);
+          while (dif <= maxd && --ch_1 && imod != pimod) {
+            if (dat[i + l] == dat[i + l - dif]) {
+              var nl = 0;
+              for (; nl < ml && dat[i + nl] == dat[i + nl - dif]; ++nl)
+                ;
+              if (nl > l) {
+                l = nl, d = dif;
+                if (nl > maxn)
+                  break;
+                var mmd = Math.min(dif, nl - 2);
+                var md = 0;
+                for (var j = 0; j < mmd; ++j) {
+                  var ti = i - dif + j & 32767;
+                  var pti = prev[ti];
+                  var cd = ti - pti & 32767;
+                  if (cd > md)
+                    md = cd, pimod = ti;
+                }
+              }
+            }
+            imod = pimod, pimod = prev[imod];
+            dif += imod - pimod & 32767;
+          }
+        }
+        if (d) {
+          syms[li++] = 268435456 | revfl[l] << 18 | revfd[d];
+          var lin = revfl[l] & 31, din = revfd[d] & 31;
+          eb += fleb[lin] + fdeb[din];
+          ++lf[257 + lin];
+          ++df[din];
+          wi = i + l;
+          ++lc_1;
+        } else {
+          syms[li++] = dat[i];
+          ++lf[dat[i]];
+        }
+      }
+    }
+    for (i = Math.max(i, wi); i < s; ++i) {
+      syms[li++] = dat[i];
+      ++lf[dat[i]];
+    }
+    pos = wblk(dat, w, lst, syms, lf, df, eb, li, bs, i - bs, pos);
+    if (!lst) {
+      st.r = pos & 7 | w[pos / 8 | 0] << 3;
+      pos -= 7;
+      st.h = head, st.p = prev, st.i = i, st.w = wi;
+    }
+  } else {
+    for (var i = st.w || 0; i < s + lst; i += 65535) {
+      var e = i + 65535;
+      if (e >= s) {
+        w[pos / 8 | 0] = lst;
+        e = s;
+      }
+      pos = wfblk(w, pos + 1, dat.subarray(i, e));
+    }
+    st.i = s;
+  }
+  return slc(o, 0, pre + shft(pos) + post);
+};
+var crct = /* @__PURE__ */ (function() {
+  var t = new Int32Array(256);
+  for (var i = 0; i < 256; ++i) {
+    var c = i, k = 9;
+    while (--k)
+      c = (c & 1 && -306674912) ^ c >>> 1;
+    t[i] = c;
+  }
+  return t;
+})();
+var crc = function() {
+  var c = -1;
+  return {
+    p: function(d) {
+      var cr = c;
+      for (var i = 0; i < d.length; ++i)
+        cr = crct[cr & 255 ^ d[i]] ^ cr >>> 8;
+      c = cr;
+    },
+    d: function() {
+      return ~c;
+    }
+  };
+};
+var dopt = function(dat, opt, pre, post, st) {
+  if (!st) {
+    st = { l: 1 };
+    if (opt.dictionary) {
+      var dict = opt.dictionary.subarray(-32768);
+      var newDat = new u8(dict.length + dat.length);
+      newDat.set(dict);
+      newDat.set(dat, dict.length);
+      dat = newDat;
+      st.w = dict.length;
+    }
+  }
+  return dflt(dat, opt.level == null ? 6 : opt.level, opt.mem == null ? st.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(dat.length))) * 1.5) : 20 : 12 + opt.mem, pre, post, st);
+};
+var mrg = function(a, b) {
+  var o = {};
+  for (var k in a)
+    o[k] = a[k];
+  for (var k in b)
+    o[k] = b[k];
+  return o;
+};
+var b2 = function(d, b) {
+  return d[b] | d[b + 1] << 8;
+};
+var b4 = function(d, b) {
+  return (d[b] | d[b + 1] << 8 | d[b + 2] << 16 | d[b + 3] << 24) >>> 0;
+};
+var b8 = function(d, b) {
+  return b4(d, b) + b4(d, b + 4) * 4294967296;
+};
+var wbytes = function(d, b, v) {
+  for (; v; ++b)
+    d[b] = v, v >>>= 8;
+};
+function deflateSync(data, opts) {
+  return dopt(data, opts || {}, 0, 0);
+}
+function inflateSync(data, opts) {
+  return inflt(data, { i: 2 }, opts && opts.out, opts && opts.dictionary);
+}
+var fltn = function(d, p, t, o) {
+  for (var k in d) {
+    var val = d[k], n = p + k, op = o;
+    if (Array.isArray(val))
+      op = mrg(o, val[1]), val = val[0];
+    if (ArrayBuffer.isView(val))
+      t[n] = [val, op];
+    else {
+      t[n += "/"] = [new u8(0), op];
+      fltn(val, n, t, o);
+    }
+  }
+};
+var te = typeof TextEncoder != "undefined" && /* @__PURE__ */ new TextEncoder();
+var td = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder();
+var tds = 0;
+try {
+  td.decode(et, { stream: true });
+  tds = 1;
+} catch (e) {
+}
+var dutf8 = function(d) {
+  for (var r = "", i = 0; ; ) {
+    var c = d[i++];
+    var eb = (c > 127) + (c > 223) + (c > 239);
+    if (i + eb > d.length)
+      return { s: r, r: slc(d, i - 1) };
+    if (!eb)
+      r += String.fromCharCode(c);
+    else if (eb == 3) {
+      c = ((c & 15) << 18 | (d[i++] & 63) << 12 | (d[i++] & 63) << 6 | d[i++] & 63) - 65536, r += String.fromCharCode(55296 | c >> 10, 56320 | c & 1023);
+    } else if (eb & 1)
+      r += String.fromCharCode((c & 31) << 6 | d[i++] & 63);
+    else
+      r += String.fromCharCode((c & 15) << 12 | (d[i++] & 63) << 6 | d[i++] & 63);
+  }
+};
+function strToU8(str, latin1) {
+  if (latin1) {
+    var ar_1 = new u8(str.length);
+    for (var i = 0; i < str.length; ++i)
+      ar_1[i] = str.charCodeAt(i);
+    return ar_1;
+  }
+  if (te)
+    return te.encode(str);
+  var l = str.length;
+  var ar = new u8(str.length + (str.length >> 1));
+  var ai = 0;
+  var w = function(v) {
+    ar[ai++] = v;
+  };
+  for (var i = 0; i < l; ++i) {
+    if (ai + 5 > ar.length) {
+      var n = new u8(ai + 8 + (l - i << 1));
+      n.set(ar);
+      ar = n;
+    }
+    var c = str.charCodeAt(i);
+    if (c < 128 || latin1)
+      w(c);
+    else if (c < 2048)
+      w(192 | c >> 6), w(128 | c & 63);
+    else if (c > 55295 && c < 57344)
+      c = 65536 + (c & 1023 << 10) | str.charCodeAt(++i) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
+    else
+      w(224 | c >> 12), w(128 | c >> 6 & 63), w(128 | c & 63);
+  }
+  return slc(ar, 0, ai);
+}
+function strFromU8(dat, latin1) {
+  if (latin1) {
+    var r = "";
+    for (var i = 0; i < dat.length; i += 16384)
+      r += String.fromCharCode.apply(null, dat.subarray(i, i + 16384));
+    return r;
+  } else if (td) {
+    return td.decode(dat);
+  } else {
+    var _a2 = dutf8(dat), s = _a2.s, r = _a2.r;
+    if (r.length)
+      err(8);
+    return s;
+  }
+}
+var slzh = function(d, b) {
+  return b + 30 + b2(d, b + 26) + b2(d, b + 28);
+};
+var zh = function(d, b, z) {
+  var fnl = b2(d, b + 28), efl = b2(d, b + 30), fn = strFromU8(d.subarray(b + 46, b + 46 + fnl), !(b2(d, b + 8) & 2048)), es = b + 46 + fnl;
+  var _a2 = z64hs(d, es, efl, z, b4(d, b + 20), b4(d, b + 24), b4(d, b + 42)), sc = _a2[0], su = _a2[1], off = _a2[2];
+  return [b2(d, b + 10), sc, su, fn, es + efl + b2(d, b + 32), off];
+};
+var z64hs = function(d, b, l, z, sc, su, off) {
+  var nsc = sc == 4294967295, nsu = su == 4294967295, noff = off == 4294967295, e = b + l;
+  var nf = nsc + nsu + noff;
+  if (z && nf) {
+    for (; b + 4 < e; b += 4 + b2(d, b + 2)) {
+      if (b2(d, b) == 1) {
+        return [
+          nsc ? b8(d, b + 4 + 8 * nsu) : sc,
+          nsu ? b8(d, b + 4) : su,
+          noff ? b8(d, b + 4 + 8 * (nsu + nsc)) : off,
+          1
+        ];
+      }
+    }
+    if (z < 2)
+      err(13);
+  }
+  return [sc, su, off, 0];
+};
+var exfl = function(ex) {
+  var le = 0;
+  if (ex) {
+    for (var k in ex) {
+      var l = ex[k].length;
+      if (l > 65535)
+        err(9);
+      le += l + 4;
+    }
+  }
+  return le;
+};
+var wzh = function(d, b, f, fn, u, c, ce, co) {
+  var fl2 = fn.length, ex = f.extra, col = co && co.length;
+  var exl = exfl(ex);
+  wbytes(d, b, ce != null ? 33639248 : 67324752), b += 4;
+  if (ce != null)
+    d[b++] = 20, d[b++] = f.os;
+  d[b] = 20, b += 2;
+  d[b++] = f.flag << 1 | (c < 0 && 8), d[b++] = u && 8;
+  d[b++] = f.compression & 255, d[b++] = f.compression >> 8;
+  var dt = new Date(f.mtime == null ? Date.now() : f.mtime), y = dt.getFullYear() - 1980;
+  if (y < 0 || y > 119)
+    err(10);
+  wbytes(d, b, y << 25 | dt.getMonth() + 1 << 21 | dt.getDate() << 16 | dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1), b += 4;
+  if (c != -1) {
+    wbytes(d, b, f.crc);
+    wbytes(d, b + 4, c < 0 ? -c - 2 : c);
+    wbytes(d, b + 8, f.size);
+  }
+  wbytes(d, b + 12, fl2);
+  wbytes(d, b + 14, exl), b += 16;
+  if (ce != null) {
+    wbytes(d, b, col);
+    wbytes(d, b + 6, f.attrs);
+    wbytes(d, b + 10, ce), b += 14;
+  }
+  d.set(fn, b);
+  b += fl2;
+  if (exl) {
+    for (var k in ex) {
+      var exf = ex[k], l = exf.length;
+      wbytes(d, b, +k);
+      wbytes(d, b + 2, l);
+      d.set(exf, b + 4), b += 4 + l;
+    }
+  }
+  if (col)
+    d.set(co, b), b += col;
+  return b;
+};
+var wzf = function(o, b, c, d, e) {
+  wbytes(o, b, 101010256);
+  wbytes(o, b + 8, c);
+  wbytes(o, b + 10, c);
+  wbytes(o, b + 12, d);
+  wbytes(o, b + 16, e);
+};
+function zipSync(data, opts) {
+  if (!opts)
+    opts = {};
+  var r = {};
+  var files = [];
+  fltn(data, "", r, opts);
+  var o = 0;
+  var tot = 0;
+  for (var fn in r) {
+    var _a2 = r[fn], file = _a2[0], p = _a2[1];
+    var compression = p.level == 0 ? 0 : 8;
+    var f = strToU8(fn), s = f.length;
+    var com = p.comment, m = com && strToU8(com), ms = m && m.length;
+    var exl = exfl(p.extra);
+    if (s > 65535)
+      err(11);
+    var d = compression ? deflateSync(file, p) : file, l = d.length;
+    var c = crc();
+    c.p(file);
+    files.push(mrg(p, {
+      size: file.length,
+      crc: c.d(),
+      c: d,
+      f,
+      m,
+      u: s != fn.length || m && com.length != ms,
+      o,
+      compression
+    }));
+    o += 30 + s + exl + l;
+    tot += 76 + 2 * (s + exl) + (ms || 0) + l;
+  }
+  var out = new u8(tot + 22), oe = o, cdl = tot - o;
+  for (var i = 0; i < files.length; ++i) {
+    var f = files[i];
+    wzh(out, f.o, f, f.f, f.u, f.c.length);
+    var badd = 30 + f.f.length + exfl(f.extra);
+    out.set(f.c, f.o + badd);
+    wzh(out, o, f, f.f, f.u, f.c.length, f.o, f.m), o += 16 + badd + (f.m ? f.m.length : 0);
+  }
+  wzf(out, o, files.length, cdl, oe);
+  return out;
+}
+function unzipSync(data, opts) {
+  var files = {};
+  var e = data.length - 22;
+  for (; b4(data, e) != 101010256; --e) {
+    if (!e || data.length - e > 65558)
+      err(13);
+  }
+  ;
+  var c = b2(data, e + 8);
+  if (!c)
+    return {};
+  var o = b4(data, e + 16);
+  var z = b4(data, e - 20) == 117853008;
+  if (z) {
+    var ze = b4(data, e - 12);
+    z = b4(data, ze) == 101075792;
+    if (z) {
+      c = b4(data, ze + 32);
+      o = b4(data, ze + 48);
+    }
+  }
+  var fltr = opts && opts.filter;
+  for (var i = 0; i < c; ++i) {
+    var _a2 = zh(data, o, z), c_2 = _a2[0], sc = _a2[1], su = _a2[2], fn = _a2[3], no = _a2[4], off = _a2[5], b = slzh(data, off);
+    o = no;
+    if (!fltr || fltr({
+      name: fn,
+      size: sc,
+      originalSize: su,
+      compression: c_2
+    })) {
+      if (!c_2)
+        files[fn] = slc(data, b, b + sc);
+      else if (c_2 == 8)
+        files[fn] = inflateSync(data.subarray(b, b + sc), { out: new u8(su) });
+      else
+        err(14, "unknown compression type " + c_2);
+    }
+  }
+  return files;
+}
+
+// integrations/tapd-report/src/main/xlsx-cell-images.ts
+var spreadsheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+var officeRel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+var packageRel = "http://schemas.openxmlformats.org/package/2006/relationships";
+var rich = "http://schemas.microsoft.com/office/spreadsheetml/2017/richdata";
+var richRel = "http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel";
+var header = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+function embedCellImages(input, images) {
+  if (!images.length) return input;
+  const parts = unzipSync(input);
+  const zip = { ...parts };
+  const set = (name, xml) => {
+    zip[name] = strToU8(xml);
+  };
+  const patch = (name, end, addition) => {
+    const xml = strFromU8(parts[name]);
+    if (!xml.includes(end)) throw new Error("\u65E0\u6CD5\u5199\u5165\u6708\u62A5\u56FE\u7247");
+    set(name, xml.replace(end, addition + end));
+  };
+  const byAddress = new Map(images.map((image, i) => [image.address, i + 1]));
+  const sheet = "xl/worksheets/sheet1.xml";
+  let linked = 0;
+  set(sheet, strFromU8(parts[sheet]).replace(/<c r="([A-Z]+\d+)"[^>]*>/g, (tag, address) => {
+    const index = byAddress.get(address);
+    if (!index) return tag;
+    linked++;
+    return tag.replace(/>$/, ` vm="${index}">`);
+  }));
+  if (linked !== images.length) throw new Error("\u6708\u62A5\u56FE\u7247\u4E0E\u884C\u672A\u80FD\u5BF9\u5E94");
+  const richParts = [
+    ["metadata.xml", `${officeRel}/sheetMetadata`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"],
+    ["richData/richValueRel.xml", "http://schemas.microsoft.com/office/2022/10/relationships/richValueRel", "application/vnd.ms-excel.richvaluerel+xml"],
+    ["richData/rdrichvalue.xml", "http://schemas.microsoft.com/office/2017/06/relationships/rdRichValue", "application/vnd.ms-excel.rdrichvalue+xml"],
+    ["richData/rdrichvaluestructure.xml", "http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueStructure", "application/vnd.ms-excel.rdrichvaluestructure+xml"],
+    ["richData/rdRichValueTypes.xml", "http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueTypes", "application/vnd.ms-excel.rdrichvaluetypes+xml"]
+  ];
+  patch("xl/_rels/workbook.xml.rels", "</Relationships>", richParts.map(([target, type], i) => `<Relationship Id="rIdTapdImage${i + 1}" Type="${type}" Target="${target}"/>`).join(""));
+  patch("[Content_Types].xml", "</Types>", '<Default Extension="jpeg" ContentType="image/jpeg"/>' + richParts.map(([name, , type]) => `<Override PartName="/xl/${name}" ContentType="${type}"/>`).join(""));
+  const indexed = (fn) => images.map((_, i) => fn(i)).join("");
+  const count = images.length;
+  set("xl/metadata.xml", header + `<metadata xmlns="${spreadsheet}" xmlns:xlrd="${rich}"><metadataTypes count="1"><metadataType name="XLRICHVALUE" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1"/></metadataTypes><futureMetadata name="XLRICHVALUE" count="${count}">` + indexed((i) => `<bk><extLst><ext uri="{3e2802c4-a4d2-4d8b-9148-e3be6c30e623}"><xlrd:rvb i="${i}"/></ext></extLst></bk>`) + `</futureMetadata><valueMetadata count="${count}">` + indexed((i) => `<bk><rc t="1" v="${i}"/></bk>`) + "</valueMetadata></metadata>");
+  set("xl/richData/richValueRel.xml", header + `<richValueRels xmlns="${richRel}" xmlns:r="${officeRel}">` + indexed((i) => `<rel r:id="rId${i + 1}"/>`) + "</richValueRels>");
+  set("xl/richData/_rels/richValueRel.xml.rels", header + `<Relationships xmlns="${packageRel}">` + indexed((i) => `<Relationship Id="rId${i + 1}" Type="${officeRel}/image" Target="../media/image${i + 1}.jpeg"/>`) + "</Relationships>");
+  set("xl/richData/rdrichvalue.xml", header + `<rvData xmlns="${rich}" count="${count}">` + indexed((i) => `<rv s="0"><v>${i}</v><v>5</v><v>\u6E38\u620F\u622A\u56FE</v></rv>`) + "</rvData>");
+  set("xl/richData/rdrichvaluestructure.xml", header + `<rvStructures xmlns="${rich}" count="1"><s t="_localImage"><k n="_rvRel:LocalImageIdentifier" t="i"/><k n="CalcOrigin" t="i"/><k n="Text" t="s"/></s></rvStructures>`);
+  const keyFlags = ["_Self", "_DisplayString", "_Flags", "_Format", "_SubLabel", "_Attribution", "_Icon", "_Display", "_CanonicalPropertyNames", "_ClassificationId"];
+  set("xl/richData/rdRichValueTypes.xml", header + `<rvTypesInfo xmlns="${rich}2" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x="${spreadsheet}" mc:Ignorable="x"><global><keyFlags>` + keyFlags.map((key) => `<key name="${key}">${key === "_Self" ? '<flag name="ExcludeFromFile" value="1"/>' : ""}<flag name="ExcludeFromCalcComparison" value="1"/></key>`).join("") + "</keyFlags></global></rvTypesInfo>");
+  images.forEach(({ data }, i) => {
+    zip[`xl/media/image${i + 1}.jpeg`] = [data, { level: 0 }];
+  });
+  return zipSync(zip, { level: 6 });
+}
+
+// integrations/tapd-report/src/main/exporter.ts
 var safeFilename = (text) => text.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/[. ]+$/, "").slice(0, 120) || "\u62A5\u8868";
 function suggestedName(kind, period, state, draft) {
   const prefix = draft ? "\u8349\u7A3F--" : "";
   return kind === "xlsx" ? `${prefix}\u57FA\u5730--${Number(period.start.slice(5, 7))}\u6708UI\u63D0\u5355--${safeFilename(state.settings.person)}.xlsx` : `${prefix}${kind === "csv" ? "TAPD\u539F\u59CB\u6E05\u5355" : "\u5468\u62A5"}--${period.start}\u81F3${period.end}.${kind}`;
 }
-function unusedPath(path3) {
-  const ext = extname(path3), stem = basename(path3, ext);
-  let n = 2, next = path3;
-  while (existsSync3(next)) next = join2(dirname2(path3), `${stem} (${n++})${ext}`);
+function unusedPath(path4) {
+  const ext = extname(path4), stem = basename(path4, ext);
+  let n = 2, next = path4;
+  while (existsSync3(next)) next = join2(dirname2(path4), `${stem} (${n++})${ext}`);
   return next;
 }
 function csvCell2(value) {
@@ -2325,7 +3556,7 @@ function csvCell2(value) {
   return `"${text.replace(/"/g, '""')}"`;
 }
 function rawCsv(state, period) {
-  const header = [
+  const header2 = [
     "\u5B8C\u6574ID",
     "\u77EDID",
     "\u9879\u76EEID",
@@ -2355,7 +3586,7 @@ function rawCsv(state, period) {
     state.capture.complete && captureCovers(state.capture, period) ? "\u5B8C\u6574" : "\u6240\u9009\u8303\u56F4\u672A\u5B8C\u6574\u91C7\u96C6",
     captureScopeLabel(state.capture)
   ]);
-  return "\uFEFF" + [header, ...rows].map((row) => row.map(csvCell2).join(",")).join("\r\n");
+  return "\uFEFF" + [header2, ...rows].map((row) => row.map(csvCell2).join(",")).join("\r\n");
 }
 function exportProblems(state, period) {
   const report = buildReport(state, period);
@@ -2373,7 +3604,7 @@ function selectReportBugImages(state, period, groups) {
   for (const entry of buildReport(state, period).entries) {
     for (const key of entry.sourceKeys) {
       const raw = rawByKey.get(key);
-      if (!raw || raw.type.toLowerCase() !== "bug" || seen.has(raw.shortId)) continue;
+      if (!raw || seen.has(raw.shortId)) continue;
       seen.add(raw.shortId);
       const group = mediaByBug.get(raw.shortId);
       for (const item of group?.items ?? []) {
@@ -2393,54 +3624,28 @@ function selectReportBugImages(state, period, groups) {
   }
   return selected;
 }
-async function addBugImageAppendix(workbook, images) {
-  const sheet = workbook.addWorksheet("Bug\u56FE\u7247\u9644\u4EF6");
-  sheet.columns = [
-    { header: "Bug \u5355\u53F7", key: "bugId", width: 18 },
-    { header: "Bug \u6807\u9898", key: "title", width: 52 },
-    { header: "\u6765\u6E90", key: "source", width: 12 },
-    { header: "\u6587\u4EF6\u540D", key: "fileName", width: 40 },
-    { header: "\u56FE\u7247", key: "image", width: 50 }
-  ];
-  sheet.getRow(1).height = 28;
-  sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-  sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF285CE3" } };
-  sheet.views = [{ state: "frozen", ySplit: 1 }];
-  for (const image of images) {
-    const row = sheet.addRow({ title: image.title, source: image.source, fileName: image.fileName });
-    row.height = 155;
-    row.alignment = { vertical: "middle", wrapText: true };
-    const label = `#${image.bugId}`;
-    row.getCell(1).value = /^https:\/\/tapd\.tencent\.com\/tapd_fe\/\d+\//.test(image.url) ? { text: label, hyperlink: image.url } : label;
-    const format = image.mimeType?.replace(/^image\//, "") || extname(image.absolutePath).slice(1).toLowerCase();
-    const extension = format === "jpg" ? "jpeg" : format;
-    const imageId = extension === "png" || extension === "jpeg" || extension === "gif" ? workbook.addImage({ filename: image.absolutePath, extension }) : workbook.addImage({ buffer: await sharp3(await readFile(image.absolutePath), { animated: false, limitInputPixels: 25e7 }).rotate().png().toBuffer(), extension: "png" });
-    const scale = Math.min(330 / Math.max(image.width, 1), 190 / Math.max(image.height, 1), 1);
-    sheet.addImage(imageId, {
-      tl: { col: 4.1, row: row.number - 1 + 0.08 },
-      ext: { width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale)) },
-      editAs: "oneCell"
-    });
-  }
-}
-async function writeExport(path3, kind, state, period, draft, template, images = []) {
+async function writeExport(path4, kind, state, period, draft, template, images = []) {
   const problems = exportProblems(state, period);
   if (kind !== "csv" && problems.length && !draft)
     throw new Error(
       `\u8BF7\u5148\u5B8C\u6210\u6574\u7406\uFF0C\u6216\u9009\u62E9\u5BFC\u51FA\u8349\u7A3F\uFF1A${problems.slice(0, 3).join("\uFF1B")}`
     );
   const report = buildReport(state, period);
-  if (kind === "csv")
-    return writeFile2(path3, rawCsv(state, period), {
+  if (kind === "csv") {
+    await writeFile2(path4, rawCsv(state, period), {
       encoding: "utf8",
       flag: "wx"
     });
-  if (kind !== "xlsx")
-    return writeFile2(
-      path3,
+    return { imageCount: 0, failedCount: 0 };
+  }
+  if (kind !== "xlsx") {
+    await writeFile2(
+      path4,
       kind === "md" ? weeklyMarkdown(report, draft, state.settings.weeklyContent) : weeklyText(report, draft, state.settings.weeklyContent),
       { encoding: "utf8", flag: "wx" }
     );
+    return { imageCount: 0, failedCount: 0 };
+  }
   const source = new ExcelJS.Workbook();
   await source.xlsx.readFile(template);
   const original = source.worksheets[0];
@@ -2462,6 +3667,9 @@ async function writeExport(path3, kind, state, period, draft, template, images =
     (_, i) => structuredClone(original.getCell(2, i + 1).style)
   );
   const defaultHeight = original.getRow(2).height ?? 80;
+  const rawByKey = new Map((state.capture?.items ?? []).map((item) => [item.key, item]));
+  const rowsByTicket = /* @__PURE__ */ new Map();
+  const rowsBySource = /* @__PURE__ */ new Map();
   for (const group of reportGroups(report.entries)) {
     group.entries.forEach((entry, index) => {
       const prefix = index === 0 ? `${group.label}${effortText(group.units)}\u4EBA\u5929` : "";
@@ -2491,14 +3699,41 @@ async function writeExport(path3, kind, state, period, draft, template, images =
         0
       );
       row.height = Math.max(defaultHeight, Math.ceil(textUnits / 58) * 15 + 12);
+      for (const key of entry.sourceKeys) {
+        rowsBySource.set(key, row.number);
+        const id = rawByKey.get(key)?.shortId;
+        if (id && !rowsByTicket.has(id)) rowsByTicket.set(id, row.number);
+      }
     });
   }
-  sheet.pageSetup.printArea = `A1:L${Math.max(1, sheet.rowCount)}`;
-  if (images.length) await addBugImageAppendix(workbook, images);
+  const rowOf = (image) => image.sourceKey ? rowsBySource.get(image.sourceKey) : rowsByTicket.get(image.bugId);
+  const selected = images.filter((image) => rowOf(image) !== void 0).sort((a, b) => rowOf(a) - rowOf(b));
+  const prepared = await prepareMonthlyImages(selected);
+  const nextByRow = /* @__PURE__ */ new Map();
+  let lastColumn = 12;
+  const cells = prepared.images.map(({ source: source2, data }) => {
+    const number = rowOf(source2);
+    const row = sheet.getRow(number);
+    const column = nextByRow.get(number) ?? 13;
+    nextByRow.set(number, column + 1);
+    lastColumn = Math.max(lastColumn, column);
+    row.height = Math.max(row.height ?? 0, 148);
+    const cell = row.getCell(column);
+    cell.value = { error: "#VALUE!" };
+    return { address: cell.address, data };
+  });
+  for (let i = 13; i <= lastColumn; i++) {
+    sheet.getColumn(i).width = 36;
+    const header2 = sheet.getCell(1, i);
+    header2.style = structuredClone(sheet.getCell(1, 12).style);
+    header2.value = i === 13 ? "\u6E38\u620F\u622A\u56FE" : `\u6E38\u620F\u622A\u56FE ${i - 12}`;
+  }
+  sheet.pageSetup.printArea = `A1:${sheet.getCell(1, lastColumn).address.replace(/1$/, "")}${Math.max(1, sheet.rowCount)}`;
   workbook.creator = "TAPD\u6708\u62A5\u5DE5\u5177";
   workbook.modified = /* @__PURE__ */ new Date();
   const buffer = await workbook.xlsx.writeBuffer();
-  await writeFile2(path3, Buffer.from(buffer), { flag: "wx" });
+  await writeFile2(path4, embedCellImages(Buffer.from(buffer), cells), { flag: "wx" });
+  return { imageCount: cells.length, failedCount: prepared.failedCount };
 }
 export {
   BugMediaLibrary,
@@ -2516,6 +3751,7 @@ export {
   readBugImagesDOM,
   sanitizePathPart,
   selectBugImageTickets,
+  selectMonthlyImageTickets,
   selectReportBugImages,
   suggestedName,
   unusedBugImageDirectory,

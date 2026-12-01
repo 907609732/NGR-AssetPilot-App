@@ -23,8 +23,8 @@ test("Electron API 页可创建自定义目标、运行本机诊断并管理历�
     response.end('{"token":"must-not-be-read"}');
   });
   const address = await listen(server);
-  fs.mkdirSync(path.join(projectRoot, ".tmp"), { recursive: true });
-  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".tmp", "diagnostics-electron-"));
+  fs.mkdirSync(path.join(projectRoot, ".local/tmp"), { recursive: true });
+  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".local/tmp", "diagnostics-electron-"));
   const electronApp = await electron.launch({
     args: [appEntry],
     cwd: projectRoot,

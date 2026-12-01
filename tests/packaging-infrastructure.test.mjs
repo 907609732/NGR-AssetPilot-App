@@ -108,7 +108,7 @@ test("正式版、开发版和测试版身份、入口、数据与产物完全�
   assert.ok(testConfig.nsis.artifactName.includes(`NGR-AssetPilot-Test-${packageJson.version}`));
   for (const config of [prod, dev, testConfig]) {
     const cloudResource = config.extraResources.find(({ to }) => to === "managed-provider-config.json");
-    const cloudExpected = fs.existsSync(path.join(projectRoot, "build/generated/managed-provider-config.json"));
+    const cloudExpected = fs.existsSync(path.join(projectRoot, ".local/build/managed-provider-config.json"));
     assert.equal(Boolean(cloudResource), cloudExpected);
     const notesPath = path.join(projectRoot, "docs", "releases", `v${packageJson.version}.md`);
     const notesResource = config.extraResources.find(({ to }) => to === "installation-release-notes.md");
@@ -118,9 +118,9 @@ test("正式版、开发版和测试版身份、入口、数据与产物完全�
     assert.equal(config.nsis.include, path.join(projectRoot, "build", "install-events.nsh"));
     assert.ok(config.extraResources.some(({ to }) => to === "finder-builtin/resources/app.asar"));
     const trayIcon = config.extraResources.find(({ to }) => to === "tray-icon.ico");
-    assert.match(trayIcon.from, /build[\\/]icon\.ico$/);
+    assert.match(trayIcon.from, /brand[\\/]icon\.ico$/);
     assert.equal(config.extraResources.some(({ to }) => to === "offline-translation"), false);
-    assert.ok(config.files.includes("!build/generated/**/*"));
+    assert.ok(config.files.includes("!.local/build/**/*"));
     assert.ok(config.files.includes("!app/API配置文件/**/*"));
     assert.ok(config.files.includes("!desktop/services/test-secrets.mjs"));
     assert.ok(config.files.includes("!node_modules/onnxruntime-node/bin/**/*"));
@@ -179,7 +179,7 @@ test("正式版发布工作流同时上传自动更新元数据", () => {
   assert.doesNotMatch(workflow, /NGR_BAIDU_CFC_BEARER_TOKEN/);
   assert.match(workflow, /draft:\s*false/);
   assert.doesNotMatch(workflow, /draft:\s*true/);
-  assert.match(workflow, /body_path:\s*\.tmp\/production-release-notes\.md/);
+  assert.match(workflow, /body_path:\s*\.local\/tmp\/production-release-notes\.md/);
   assert.match(workflow, /docs\/releases\/v\$releaseVersion\.md/);
   assert.equal((workflow.match(/artifacts\/prod\/extension-report\.json/g) || []).length, 2);
   assert.match(workflow, /extensionNotes.*Out-File.*GITHUB_STEP_SUMMARY/);

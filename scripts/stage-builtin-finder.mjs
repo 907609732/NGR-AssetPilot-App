@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const project = path.resolve(import.meta.dirname, "..");
 const lock = JSON.parse(await fs.readFile(path.join(project, "build", "finder-builtin.lock.json"), "utf8"));
-const output = path.join(project, "build", "generated", "finder-builtin", "resources");
+const output = path.join(project, ".local", "build", "finder-builtin", "resources");
 const destination = path.join(output, "app.asar");
 
 async function verify(file) {

@@ -45,8 +45,8 @@ async function seedLegacyMedia(runRoot, period) {
 }
 
 test("Electron Bug 媒体：旧目录、搜索、原图复制、视频播放拖动及受限流式读取", { timeout: 120_000 }, async () => {
-  await fs.mkdir(path.join(projectRoot, ".tmp"), { recursive: true });
-  const runRoot = await fs.mkdtemp(path.join(projectRoot, ".tmp", "tapd-media-e2e-"));
+  await fs.mkdir(path.join(projectRoot, ".local/tmp"), { recursive: true });
+  const runRoot = await fs.mkdtemp(path.join(projectRoot, ".local/tmp", "tapd-media-e2e-"));
   const period = currentWeek();
   const fixture = await seedLegacyMedia(runRoot, period);
   const app = await electron.launch({

@@ -7,7 +7,7 @@ import { _electron as electron } from "playwright";
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const executablePath = path.join(
   projectRoot,
-  "artifacts",
+  ".local/artifacts",
   "test",
   "win-unpacked",
   "NGR AssetPilot TEST.exe",

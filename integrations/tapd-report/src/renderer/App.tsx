@@ -78,14 +78,20 @@ export default function App() {
   const [custom, setCustom] = useState<Period>(initial.custom);
   const [busyTask, setBusyTask] = useState<"collect" | "images" | null>(null);
   const [saving, setSaving] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(true);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [showAllLevels, setShowAllLevels] = useState(false);
+  const [tapdReady, setTapdReady] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [draft, setDraft] = useState(false);
-  const [includeBugImages, setIncludeBugImages] = useState(false);
+  const [includeBugImages, setIncludeBugImages] = useState(true);
   const [savedPath, setSavedPath] = useState("");
+  useEffect(() => {
+    if (!notice || savedPath) return;
+    const timer = window.setTimeout(() => setNotice(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice, savedPath]);
   const [openBugId, setOpenBugId] = useState("");
   const [mediaGroups, setMediaGroups] = useState<BugMediaGroup[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
@@ -148,6 +154,14 @@ export default function App() {
     invalidPeriod ||
     !report.entries.length ||
     (!draft && issues.length > 0);
+  const canConfirm = included.length > 0 && !invalidPeriod;
+  const confirmationsVisible = view !== "media" && confirmOpen && confirmationItems.length > 0;
+  const nextStep = /登录|账号发生变化/.test(error) || (!state.capture && !tapdReady)
+    ? 1
+    : needsCapture || !canConfirm
+      ? 2
+      : pending.length ? 3 : 4;
+  const exportLabel = mode === "month" ? "下载月报 Excel" : "复制周报";
   async function run<T>(fn: () => Promise<T>, message?: string) {
     setError("");
     try {
@@ -168,7 +182,10 @@ export default function App() {
   }
   useEffect(() => {
     void run(async () => setState(await window.tapd.load()));
-    return window.tapd.onProgress(setProgress);
+    return window.tapd.onProgress((update) => {
+      if (update.phase === "ready" && update.message.startsWith("登录已就绪")) setTapdReady(true);
+      setProgress(update);
+    });
   }, []);
   useEffect(() => {
     if (!invalidPeriod)
@@ -203,6 +220,8 @@ export default function App() {
   }, [period.start, period.end, invalidPeriod, exportsKey, mediaRefresh]);
   async function collect(all = false) {
     setBusyTask("collect");
+    setConfirmOpen(false);
+    setShowAllLevels(false);
     setNotice("");
     setSavedPath("");
     try {
@@ -241,6 +260,10 @@ export default function App() {
     }
   }
   async function output(kind: ExportKind) {
+    const withImages = kind === "xlsx" && includeBugImages;
+    setNotice("");
+    setSavedPath("");
+    if (withImages) setProgress(null);
     setSaving(true);
     try {
       await run(async () => {
@@ -248,12 +271,12 @@ export default function App() {
           kind,
           period,
           draft: kind === "csv" ? !state.capture?.complete || !covered : draft,
-          includeBugImages: kind === "xlsx" && includeBugImages,
+          includeBugImages: withImages,
         });
         if (path) {
           setSavedPath(path);
           setState(await window.tapd.load());
-          setNotice(kind === "xlsx" && includeBugImages ? "月报已保存，含 Bug 图片附件" : "报表已保存");
+          setNotice(kind === "xlsx" ? "月报已保存" : "报表已保存");
         }
       });
     } finally { setSaving(false); }
@@ -272,9 +295,9 @@ export default function App() {
     setWeek(currentWeek);
     setCustom(currentWeek);
     setDraft(false);
-    setIncludeBugImages(false);
+    setIncludeBugImages(true);
     setProgress(null);
-    setConfirmOpen(true);
+    setConfirmOpen(false);
     setShowAllLevels(false);
     setMediaGroups([]);
     setOpenBugId("");
@@ -336,6 +359,12 @@ export default function App() {
       />
     );
   }
+  const copyWeekly = () =>
+    run(
+      () => window.tapd.copy({ period, html: false, draft }),
+      "周报纯文本已复制",
+    );
+
   return (
     <main className="report-app">
       <header className="app-header">
@@ -371,132 +400,240 @@ export default function App() {
                 月报
               </button>
             </div>
-            {mode === "month" ? (
-              <label className="date-field">
-                报告月份
-                <input
-                  aria-label="报告月份"
-                  type="month"
-                  disabled={busy || saving}
-                  value={month}
-                  onChange={(e) => {
-                    if (e.target.value) setMonth(e.target.value);
-                  }}
-                />
-              </label>
-            ) : (
-              <div className="week-inputs">
-                <input
-                  aria-label={mode === "week" ? "周报开始日期" : "采集开始日期"}
-                  type="date"
-                  disabled={busy || saving}
-                  value={period.start}
-                  onChange={(e) =>
-                    mode === "week"
-                      ? setWeek({ ...week, start: e.target.value })
-                      : setCustom({ ...custom, start: e.target.value })
-                  }
-                />
-                <span>至</span>
-                <input
-                  aria-label={mode === "week" ? "周报结束日期" : "采集结束日期"}
-                  type="date"
-                  disabled={busy || saving}
-                  value={period.end}
-                  onChange={(e) =>
-                    mode === "week"
-                      ? setWeek({ ...week, end: e.target.value })
-                      : setCustom({ ...custom, end: e.target.value })
-                  }
-                />
-                {mode === "week" && (
-                  <>
-                    <button disabled={busy || saving} onClick={() => setWeek(weekPeriod())}>
-                      本周
-                    </button>
-                    <button disabled={busy || saving} onClick={() => setWeek(previousWeekPeriod())}>
-                      上周
-                    </button>
-                    <button disabled={busy || saving} onClick={() => {
-                      const today = todayShanghai();
-                      setWeek({ start: today, end: today });
-                    }}>
-                      今天
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
+            <ActionMenu
+              label={mode === "month"
+                ? month || "选择月份"
+                : period.start && period.end
+                  ? `${period.start} 至 ${period.end}`
+                  : "选择日期"}
+              className="period-menu"
+            >
+              {mode === "month" ? (
+                <label className="date-field">
+                  报告月份
+                  <input
+                    aria-label="报告月份"
+                    type="month"
+                    disabled={busy || saving}
+                    value={month}
+                    onChange={(e) => {
+                      if (e.target.value) setMonth(e.target.value);
+                    }}
+                  />
+                </label>
+              ) : (
+                <div className="week-inputs">
+                  <input
+                    aria-label={mode === "week" ? "周报开始日期" : "采集开始日期"}
+                    type="date"
+                    disabled={busy || saving}
+                    value={period.start}
+                    onChange={(e) =>
+                      mode === "week"
+                        ? setWeek({ ...week, start: e.target.value })
+                        : setCustom({ ...custom, start: e.target.value })
+                    }
+                  />
+                  <span>至</span>
+                  <input
+                    aria-label={mode === "week" ? "周报结束日期" : "采集结束日期"}
+                    type="date"
+                    disabled={busy || saving}
+                    value={period.end}
+                    onChange={(e) =>
+                      mode === "week"
+                        ? setWeek({ ...week, end: e.target.value })
+                        : setCustom({ ...custom, end: e.target.value })
+                    }
+                  />
+                  {mode === "week" && (
+                    <>
+                      <button disabled={busy || saving} onClick={() => setWeek(weekPeriod())}>
+                        本周
+                      </button>
+                      <button disabled={busy || saving} onClick={() => setWeek(previousWeekPeriod())}>
+                        上周
+                      </button>
+                      <button disabled={busy || saving} onClick={() => {
+                        const today = todayShanghai();
+                        setWeek({ start: today, end: today });
+                      }}>
+                        今天
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </ActionMenu>
           </div>
-        </div>
-        <div className="capture-actions" role="group" aria-label="按顺序完成采集">
-          <button
-            className="secondary workflow-step"
-            onClick={() => run(() => window.tapd.login())}
-            disabled={busy || saving}
-          >
-            <span className="step-number" aria-hidden="true">1</span> 登录 TAPD
-          </button>
-
-            <button
-              className={`workflow-step ${needsCapture ? "primary" : "secondary"}`}
-              onClick={() => collect()}
-              disabled={busy || saving || invalidPeriod}
-            >
-              <span className="step-number" aria-hidden="true">2</span>
-              {busyTask === "collect" ? "正在抓取…" : "抓取所选日期"}
-            </button>
-            <button
-              className="secondary workflow-step"
-              onClick={() => void extractBugImages()}
-              disabled={
-                busy ||
-                saving ||
-                invalidPeriod ||
-                !state.capture?.complete ||
-                !covered ||
-                bugCount === 0
-              }
-              title={
-                !state.capture
-                  ? "请先抓取所选日期"
-                  : !state.capture.complete
-                    ? "当前采集尚未完成，请重新抓取"
-                    : !covered
-                      ? "所选日期超出当前采集范围"
-                      : bugCount === 0
-                        ? "当前日期范围没有 Bug 单"
-                        : `提取当前范围内 ${bugCount} 个 Bug 单描述、评论和附件中的图片和视频`
-              }
-            >
-              <span className="step-number" aria-hidden="true">3</span>
-              {busyTask === "images" ? "正在提取媒体…" : "提取 Bug 图片和视频"}
-            </button>
-            <ActionMenu label="更多采集" align="right" className="capture-menu">
-              <p>需要完整历史时，读取所有时间的已办，耗时较长。</p>
+          <div className="report-actions">
+            <ol className="report-steps" aria-label="报表操作步骤">
+              <li aria-current={nextStep === 1 ? "step" : undefined}>
+                <button
+                  className={nextStep === 1 ? "primary" : "secondary"}
+                  onClick={() => run(() => window.tapd.login())}
+                  disabled={busy || saving}
+                >
+                  <span className="step-number" aria-hidden="true">1</span>
+                  登录 TAPD
+                </button>
+              </li>
+              <li aria-current={nextStep === 2 ? "step" : undefined}>
+                <button
+                  className={nextStep === 2 ? "primary" : "secondary"}
+                  onClick={() => collect()}
+                  disabled={busy || saving || invalidPeriod}
+                >
+                  <span className="step-number" aria-hidden="true">2</span>
+                  {busyTask === "collect" ? "正在抓取…" : "抓取所选日期"}
+                </button>
+              </li>
+              <li aria-current={nextStep === 3 ? "step" : undefined}>
+                <button
+                  className={nextStep === 3 ? "primary" : "secondary"}
+                  aria-label="确认等级 / 分类"
+                  aria-describedby={canConfirm ? "report-confirmation-status" : undefined}
+                  aria-expanded={confirmationsVisible}
+                  aria-controls="report-confirmations"
+                  disabled={busy || saving || !canConfirm}
+                  onClick={() => {
+                    if (confirmationsVisible) {
+                      setConfirmOpen(false);
+                      return;
+                    }
+                    if (view === "media") setView(mode === "week" ? "weekly" : "monthly");
+                    setShowAllLevels(pending.length === 0);
+                    setConfirmOpen(true);
+                  }}
+                >
+                  <span className="step-number" aria-hidden="true">3</span>
+                  确认等级 / 分类
+                  {canConfirm && (
+                    <span className="step-state" id="report-confirmation-status">
+                      {pending.length ? `${pending.length} 项待确认` : "已确认"}
+                    </span>
+                  )}
+                </button>
+              </li>
+              <li className="report-export-step" aria-current={nextStep === 4 ? "step" : undefined}>
+                <button
+                  className={nextStep === 4 ? "primary" : "secondary"}
+                  aria-label={mode === "month" ? undefined : "复制周报纯文本"}
+                  disabled={exportDisabled}
+                  onClick={mode === "month" ? () => output("xlsx") : copyWeekly}
+                >
+                  <span className="step-number" aria-hidden="true">4</span>
+                  {exportLabel}
+                </button>
+                <ActionMenu label="导出" align="right" className="step-export-options">
+                  <button
+                    disabled={exportDisabled}
+                    onClick={mode === "month" ? copyWeekly : () => output("xlsx")}
+                  >
+                    {mode === "month" ? "复制周报" : "下载月报 Excel"}
+                  </button>
+                  <button
+                    disabled={exportDisabled}
+                    onClick={() =>
+                      run(
+                        () => window.tapd.copy({ period, html: true, draft }),
+                        "单列表格已复制，可粘贴到 Word 或在线文档",
+                      )
+                    }
+                  >
+                    复制周报单列表格
+                  </button>
+                  <button disabled={exportDisabled} onClick={() => output("txt")}>
+                    下载 TXT
+                  </button>
+                  <button disabled={exportDisabled} onClick={() => output("md")}>
+                    下载 Markdown
+                  </button>
+                  <button
+                    disabled={busy || saving || invalidPeriod || !state.capture}
+                    onClick={() => output("csv")}
+                  >
+                    原始清单 CSV
+                  </button>
+                  <label className="checkline report-image-option" title="自动提取并筛选游戏截图，插入对应月报行">
+                    <input
+                      type="checkbox"
+                      checked={includeBugImages}
+                      disabled={busy || saving}
+                      onChange={(e) => setIncludeBugImages(e.target.checked)}
+                    />
+                    月报附带游戏截图
+                  </label>
+                  <label className="checkline">
+                    <input
+                      type="checkbox"
+                      checked={draft}
+                      onChange={(e) => setDraft(e.target.checked)}
+                    />
+                导出草稿
+              </label>
+                </ActionMenu>
+              </li>
+            </ol>
+            <ActionMenu label="更多" align="right">
+              <button
+                className="secondary"
+                onClick={() => void extractBugImages()}
+                disabled={
+                  busy ||
+                  saving ||
+                  invalidPeriod ||
+                  !state.capture?.complete ||
+                  !covered ||
+                  bugCount === 0
+                }
+                title={
+                  !state.capture
+                    ? "请先抓取所选日期"
+                    : !state.capture.complete
+                      ? "当前采集尚未完成，请重新抓取"
+                      : !covered
+                        ? "所选日期超出当前采集范围"
+                        : bugCount === 0
+                          ? "当前日期范围没有 Bug 单"
+                          : `提取当前范围内 ${bugCount} 个 Bug 单描述、评论和附件中的图片和视频`
+                }
+              >
+                {busyTask === "images" ? "正在提取媒体…" : "提取 Bug 图片和视频"}
+              </button>
               <button disabled={busy || saving} onClick={() => collect(true)}>
                 抓取全部历史
               </button>
+              <button
+                className="danger-action"
+                disabled={busy || saving}
+                onClick={() => void clearAllData()}
+              >
+                清除所有数据
+              </button>
             </ActionMenu>
+          </div>
         </div>
-        <p className="capture-snapshot">
-          上次抓取：{captureTime}
-          {state.capture && <span>（北京时间；重新抓取可更新修复分支的等级识别）</span>}
-        </p>
+        <div className="report-status">
+          <p className="capture-snapshot">上次抓取：{captureTime}</p>
+          {progress && !busy && !saving && progress.phase !== "incomplete" && (
+            <span role="status">{progress.message}</span>
+          )}
+        </div>
         {invalidPeriod && (
           <p className="warning">请选择有效日期，单次最多 370 天</p>
         )}
 
-        {progress && (
+        {progress && (busy || saving || progress.phase === "incomplete") && (
           <div
             role="status"
             className={`progress-line ${progress.phase === "incomplete" ? "warning" : ""}`}
           >
-            <span className={busy ? "spinner" : "status-dot"} />
+            <span className={busy || saving ? "spinner" : "status-dot"} />
             <span>{progress.message}</span>
-            {busy && (
+            {(busy || (saving && progress.phase === "extracting-images")) && (
               <button onClick={() => run(() => window.tapd.cancel())}>
-                {busyTask === "images" ? "停止提取" : "停止并保存草稿"}
+                {busyTask === "images" || saving ? "停止提取" : "停止并保存草稿"}
               </button>
             )}
           </div>
@@ -504,7 +641,7 @@ export default function App() {
         {(error || notice) && (
           <div
             role="status"
-            className={`notice ${error ? "error" : "success"}`}
+            className={`notice ${error ? "error" : savedPath ? "success" : "success report-toast"}`}
           >
             <span>{error || notice}</span>
             {savedPath && !error && (
@@ -536,119 +673,7 @@ export default function App() {
             。当前数据可预览和导出草稿。
           </p>
         )}
-        {state.capture?.complete && covered && !invalidPeriod && bugCount === 0 && (
-          <p className="warning">
-            当前日期范围没有 Bug 单，图片提取按钮已禁用。
-          </p>
-        )}
-        <div className="export-toolbar" aria-label="报表导出">
-          <span className="toolbar-label">导出报告</span>
-          <button
-            className={
-              !needsCapture && view === "weekly" ? "primary" : "secondary"
-            }
-            aria-label="复制周报纯文本"
-            disabled={exportDisabled}
-            onClick={() =>
-              run(
-                () => window.tapd.copy({ period, html: false, draft }),
-                "周报纯文本已复制",
-              )
-            }
-          >
-            复制周报
-          </button>
-          <button
-            className={
-              !needsCapture && view === "monthly" ? "primary" : "secondary"
-            }
-            disabled={exportDisabled}
-            onClick={() => output("xlsx")}
-          >
-            下载月报 Excel
-          </button>
-          <label className="checkline report-image-option" title="勾选后把当前报告范围内已提取的 Bug 图片放进 Excel；视频仍在 Bug 媒体页查看">
-            <input
-              type="checkbox"
-              checked={includeBugImages}
-              disabled={busy || saving}
-              onChange={(e) => setIncludeBugImages(e.target.checked)}
-            />
-            月报附带 Bug 图片
-          </label>
-          <ActionMenu label="更多导出">
-            <button
-              disabled={exportDisabled}
-              onClick={() =>
-                run(
-                  () => window.tapd.copy({ period, html: true, draft }),
-                  "单列表格已复制，可粘贴到 Word 或在线文档",
-                )
-              }
-            >
-              复制周报单列表格
-            </button>
-            <button disabled={exportDisabled} onClick={() => output("txt")}>
-              下载 TXT
-            </button>
-            <button disabled={exportDisabled} onClick={() => output("md")}>
-              下载 Markdown
-            </button>
-            <button
-              disabled={busy || saving || invalidPeriod || !state.capture}
-              onClick={() => output("csv")}
-            >
-              原始清单 CSV
-            </button>
-          </ActionMenu>
-          <label className="checkline">
-            <input
-              type="checkbox"
-              checked={draft}
-              onChange={(e) => setDraft(e.target.checked)}
-            />
-            导出草稿
-          </label>
-          <button
-            className="danger-action"
-            disabled={busy || saving}
-            onClick={() => void clearAllData()}
-          >
-            清除所有数据
-          </button>
-        </div>
-        {state.capture && included.length > 0 && (
-          <div className="confirmation-toolbar">
-            <button
-              className={
-                pending.length ? "confirmation-action" : "quiet-button"
-              }
-              aria-expanded={confirmOpen && confirmationItems.length > 0}
-              aria-controls="report-confirmations"
-              disabled={busy || saving}
-              onClick={() => {
-                if (confirmOpen && confirmationItems.length)
-                  setConfirmOpen(false);
-                else {
-                  setConfirmOpen(true);
-                  setShowAllLevels(pending.length === 0);
-                }
-              }}
-            >
-              {pending.length
-                ? `确认 S 等级 / 分类（${pending.length} 项待确认）`
-                : "修改 S 等级 / 分类"}
-            </button>
-            <span className={pending.length ? "" : "confirmed-note"}>
-              {saving
-                ? "正在保存…"
-                : pending.length
-                  ? "在下方选择等级，自动保存并更新报告。"
-                  : "等级与分类已确认"}
-            </span>
-          </div>
-        )}
-        {view !== "media" && state.capture && confirmOpen && confirmationItems.length > 0 && (
+        {confirmationsVisible && (
           <section
             id="report-confirmations"
             className="confirmation-section"
@@ -684,7 +709,7 @@ export default function App() {
                             title={
                               media.length
                                 ? `查看 Bug #${item.shortId} 的 ${media.length} 个媒体文件`
-                                : "请先点击上方“提取 Bug 图片和视频”"
+                                : "请在“更多”中选择“提取 Bug 图片和视频”"
                             }
                             onClick={() => { setOpenBugId(item.shortId); setView("media"); }}
                           >
@@ -829,7 +854,7 @@ export default function App() {
           </section>
         ) : !state.capture ? (
           <p className="empty-state">
-            选择日期，登录 TAPD 后点击“抓取所选日期”，即可预览并导出报告。
+            抓取所选日期后，在这里预览报表。
           </p>
         ) : !report.entries.length ? (
           <p className="empty-state">所选日期暂无事项。</p>

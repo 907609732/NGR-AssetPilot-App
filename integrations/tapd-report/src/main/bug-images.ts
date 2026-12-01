@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { constants, existsSync } from "node:fs";
-import { copyFile, mkdir, open, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, open, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { isIP } from "node:net";
 import path from "node:path";
 import sharp from "sharp";
@@ -49,6 +49,8 @@ export interface BugImageTicket {
   workspaceId: string;
   title: string;
   url: string;
+  sourceKey?: string;
+  storageId?: string;
 }
 
 export interface BugImageDOMRecord {
@@ -241,23 +243,39 @@ export function selectBugImageTickets(state: LocalState, period: Period) {
     throw new Error("当前采集尚未完成，请重新抓取所选日期后再提取图片");
   if (!captureCovers(state.capture, period))
     throw new Error("所选日期超出当前采集范围，请先抓取所选日期");
+  const tickets = selectImageTickets(state, period, false);
+  if (!tickets.length) throw new Error("当前日期范围没有 Bug 单");
+  if (tickets.length > MAX_BUGS)
+    throw new Error(`当前范围有 ${tickets.length} 个 Bug，单次最多提取 ${MAX_BUGS} 个`);
+  return tickets;
+}
+
+export function selectMonthlyImageTickets(state: LocalState, period: Period) {
+  dateRange(period?.start, period?.end);
+  return state.capture ? selectImageTickets(state, period, true) : [];
+}
+
+function selectImageTickets(state: LocalState, period: Period, monthly: boolean) {
   const report = buildReport(state, period);
+  const included = new Set(report.entries.flatMap((entry) => entry.sourceKeys));
   const tickets = new Map<string, BugImageTicket>();
   for (const item of report.items) {
-    if (String(item.type).toLowerCase() !== "bug") continue;
+    const type = item.type.toLowerCase();
+    if (monthly ? !included.has(item.key) || !["bug", "story", "task"].includes(type) : type !== "bug") continue;
     const parsed = new URL(item.url, TAPD_ORIGIN);
     const match = parsed.pathname.match(
-      /^\/tapd_fe\/(\d+)\/bug\/(?:detail\/)?(\d+)\/?$/i,
+      /^\/tapd_fe\/(\d+)\/(bug|story|task)\/(?:detail\/)?(\d+)\/?$/i,
     );
     if (
       parsed.protocol !== "https:" ||
       parsed.hostname !== "tapd.tencent.com" ||
       !match ||
       match[1] !== item.workspaceId ||
-      match[2] !== item.id
+      match[2].toLowerCase() !== type ||
+      match[3] !== item.id
     )
-      throw new Error(`Bug #${item.shortId} 的 TAPD 链接无效，请重新抓取`);
-    const key = `${item.workspaceId}:${item.id}`;
+      throw new Error(`单据 #${item.shortId} 的 TAPD 链接无效，请重新抓取`);
+    const key = `${item.workspaceId}:${type}:${item.id}`;
     if (!tickets.has(key))
       tickets.set(key, {
         id: item.id,
@@ -265,11 +283,9 @@ export function selectBugImageTickets(state: LocalState, period: Period) {
         workspaceId: item.workspaceId,
         title: item.cleanTitle || item.title,
         url: parsed.href,
+        ...(monthly ? { sourceKey: item.key } : {}),
       });
   }
-  if (!tickets.size) throw new Error("当前日期范围没有 Bug 单");
-  if (tickets.size > MAX_BUGS)
-    throw new Error(`当前范围有 ${tickets.size} 个 Bug，单次最多提取 ${MAX_BUGS} 个`);
   return [...tickets.values()];
 }
 
@@ -661,7 +677,7 @@ async function fetchOnce(
       if (detected) format = detected.format;
       else {
         try {
-          const metadata = await sharp(temporaryPath, { animated: false, limitInputPixels: 250_000_000 }).metadata();
+          const metadata = await sharp(await readFile(temporaryPath), { animated: false, limitInputPixels: 250_000_000 }).metadata();
           if (!metadata.format) throw new Error();
           format = metadata.format;
         } catch { throw new Error("响应内容不是有效图片或支持的视频"); }
@@ -799,6 +815,7 @@ export async function extractBugImagesToDirectory(input: {
   outputPath: string;
   progress: (progress: Progress) => void;
   stopped: () => boolean;
+  imagesOnly?: boolean;
   readCandidates?: (page: Page, ticket: BugImageTicket, stopped: () => boolean) => Promise<BugImageCandidate[]>;
   downloadCandidate?: (candidate: BugImageCandidate, referer: string) => Promise<DownloadedBugImage>;
 }): Promise<BugImageExportResult> {
@@ -808,6 +825,13 @@ export async function extractBugImagesToDirectory(input: {
     const checkLogin = () => {
       if (/\/ptlogin\/|\/login(?:[/?]|$)/i.test(targetPage.url()))
         throw new Error("TAPD 登录已失效，请重新登录后再试");
+    };
+    const checkTicket = () => {
+      const route = (url: string) => {
+        const { origin, pathname } = new URL(url);
+        return origin + pathname.replace(/\/(bug|story|task)\/detail\//, "/$1/").replace(/\/$/, "");
+      };
+      if (route(targetPage.url()) !== route(ticket.url)) throw new Error("TAPD 打开了其他单据，已跳过");
     };
     checkLogin();
     try {
@@ -831,8 +855,11 @@ export async function extractBugImagesToDirectory(input: {
     }
     if (isStopped()) return [];
     checkLogin();
+    checkTicket();
     const records = await revealAllImageContent(targetPage, isStopped);
     if (isStopped()) return [];
+    checkLogin();
+    checkTicket();
     return normalizeBugImageCandidates(records, targetPage.url());
   });
   await mkdir(outputPath, { recursive: false });
@@ -855,14 +882,16 @@ export async function extractBugImagesToDirectory(input: {
   async function processTicket(targetPage: Page, ticketIndex: number) {
     const ticket = tickets[ticketIndex];
     const rows = rowsByTicket[ticketIndex];
-    const ticketDir = path.join(outputPath, sanitizePathPart(ticket.shortId, "Bug") + "-" + sanitizePathPart(ticket.title, "未命名", 70));
+    const storageId = ticket.storageId ?? ticket.shortId;
+    const ticketDir = path.join(outputPath, sanitizePathPart(storageId, "Bug") + "-" + sanitizePathPart(ticket.title, "未命名", 70));
     await mkdir(ticketDir, { recursive: false });
-    const row = (source: string, originalUrl: string, values: Partial<ManifestRow>): ManifestRow => ({ bugId: ticket.shortId,
+    const row = (source: string, originalUrl: string, values: Partial<ManifestRow>): ManifestRow => ({ bugId: storageId,
       title: ticket.title, source, originalUrl, savedFile: "", sha256: "", status: "失败", error: "", ...values });
     let candidates: BugImageCandidate[];
     try {
-      emit("正在读取 Bug #" + ticket.shortId + "（完成 " + completed + "/" + tickets.length + "）");
+      emit("正在读取单据 #" + ticket.shortId + "（完成 " + completed + "/" + tickets.length + "）");
       candidates = await readCandidates(targetPage, ticket, isStopped);
+      if (input.imagesOnly) candidates = candidates.filter((candidate) => candidate.mediaType !== "video");
     } catch (error) {
       if (isStopped()) return;
       failedCount++;
@@ -897,7 +926,7 @@ export async function extractBugImagesToDirectory(input: {
         continue;
       }
       const downloaded = result.value;
-      if (downloaded.skipped) {
+      if (downloaded.skipped || (input.imagesOnly && (downloaded.mediaType === "video" || /^video\//i.test(downloaded.contentType)))) {
         rows.push(row(candidate.source, candidate.urls[0], { status: "跳过非媒体附件" }));
         continue;
       }
@@ -924,7 +953,7 @@ export async function extractBugImagesToDirectory(input: {
         failedCount++;
         rows.push(row(candidate.source, candidate.urls[0], { error: asMessage(error) }));
       }
-      emit("正在提取 Bug #" + ticket.shortId + " 媒体（" + (index + 1) + "/" + candidates.length + "）");
+      emit("正在提取单据 #" + ticket.shortId + " 媒体（" + (index + 1) + "/" + candidates.length + "）");
     }
   }
   try {
@@ -936,7 +965,7 @@ export async function extractBugImagesToDirectory(input: {
         catch (error) {
           failedCount++;
           const ticket = tickets[index];
-          rowsByTicket[index].push({ bugId: ticket.shortId, title: ticket.title, source: "单据", originalUrl: ticket.url,
+          rowsByTicket[index].push({ bugId: ticket.storageId ?? ticket.shortId, title: ticket.title, source: "单据", originalUrl: ticket.url,
             savedFile: "", sha256: "", status: "失败", error: asMessage(error) });
         }
         completed++;

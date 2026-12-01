@@ -41,6 +41,6 @@ export async function writeExtensionReport(outputDirectory, options) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { await writeExtensionReport(path.join(projectRoot,".tmp","extension-check")); }
+  try { await writeExtensionReport(path.join(projectRoot,".local/tmp","extension-check")); }
   catch(error) { console.warn(`【扩展更新提醒】清单检查未完成：${error.message}`); }
 }

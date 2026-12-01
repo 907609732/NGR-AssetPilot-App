@@ -6,9 +6,9 @@ import { _electron as electron } from "playwright-core";
 
 test("设置保留完整历史，更新弹窗显示跨版本内容及固定下载进度", { timeout: 120_000 }, async () => {
   const root = path.resolve(import.meta.dirname, "..");
-  fs.mkdirSync(path.join(root, ".tmp"), { recursive: true });
-  const dir = fs.mkdtempSync(path.join(root, ".tmp", "release-history-"));
-  const evidence = path.join(root, "artifacts/release-history");
+  fs.mkdirSync(path.join(root, ".local/tmp"), { recursive: true });
+  const dir = fs.mkdtempSync(path.join(root, ".local/tmp", "release-history-"));
+  const evidence = path.join(root, ".local/artifacts/release-history");
   fs.mkdirSync(evidence, { recursive: true });
   const packaged = process.env.NGR_TEST_PACKAGED_EXE;
   const app = await electron.launch({ executablePath: packaged || path.join(root, "node_modules/electron/dist/electron.exe"),

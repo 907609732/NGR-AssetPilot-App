@@ -10,7 +10,7 @@ if (!fs.existsSync(vinext)) {
   throw new Error("官网依赖尚未安装；请先在 website 目录执行 npm ci");
 }
 const env = createProjectEnvironment({
-  WRANGLER_LOG_PATH: path.join(projectRoot, "logs", "website-wrangler.log"),
+  WRANGLER_LOG_PATH: path.join(projectRoot, ".local/logs", "website-wrangler.log"),
 });
 const result = childProcess.spawnSync(process.execPath, [vinext, command], {
   cwd: websiteRoot,

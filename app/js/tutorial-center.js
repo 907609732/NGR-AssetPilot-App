@@ -301,7 +301,7 @@
     const cover = video.poster
       ? `<img src="${video.poster}" alt="${video.title}封面" />`
       : `<span class="tutorial-video-cover"><small>NGR ASSETPILOT</small><strong>${video.title}</strong><span>${module.summary}</span></span>`;
-    return `<section class="tutorial-video" aria-label="${module.title}视频教程"><header><div><img src="tutorials/figma/icons/bilibili.svg" alt="哔哩哔哩" /><div><h4>视频教程</h4><p>${video.title}</p></div></div><a class="tutorial-video-external" href="https://www.bilibili.com/video/${video.bvid}/" target="_blank" rel="noopener noreferrer" data-tutorial-external>在哔哩哔哩观看 ↗</a></header><div class="tutorial-video-player"><button class="tutorial-video-poster" type="button" aria-label="播放${video.title}">${cover}<span class="tutorial-video-play" aria-hidden="true">▶</span><span class="tutorial-video-poster-label">播放 ${video.title}</span></button></div><footer class="tutorial-video-note">无法播放时，可点击“在哔哩哔哩观看”。</footer></section>`;
+    return `<section class="tutorial-video" aria-label="${module.title}视频教程"><header><div><img src="assets/tutorials/figma/icons/bilibili.svg" alt="哔哩哔哩" /><div><h4>视频教程</h4><p>${video.title}</p></div></div><a class="tutorial-video-external" href="https://www.bilibili.com/video/${video.bvid}/" target="_blank" rel="noopener noreferrer" data-tutorial-external>在哔哩哔哩观看 ↗</a></header><div class="tutorial-video-player"><button class="tutorial-video-poster" type="button" aria-label="播放${video.title}">${cover}<span class="tutorial-video-play" aria-hidden="true">▶</span><span class="tutorial-video-poster-label">播放 ${video.title}</span></button></div><footer class="tutorial-video-note">无法播放时，可点击“在哔哩哔哩观看”。</footer></section>`;
   }
 
   function stopVideo() {

@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 const host=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const reuse=process.env.NGR_PROGRESS_CSS_TEST_PROFILE&&path.resolve(process.env.NGR_PROGRESS_CSS_TEST_PROFILE);
 if(reuse&&(path.basename(reuse)!=='host-profile'||path.dirname(path.dirname(reuse)).toLowerCase()!==path.resolve(os.tmpdir()).toLowerCase()||!/^qif-import-progress-[a-z0-9]+$/i.test(path.basename(path.dirname(reuse)))))throw Error('Reuse is restricted to this test family\'s isolated temporary host-profile');
-const temporary=reuse?path.dirname(reuse):await fs.mkdtemp(path.join(os.tmpdir(),'qif-progress-css-')),profile=reuse||path.join(temporary,'profile'),out='E:/快速找界面/artifacts/extension-import-progress';
+const temporary=reuse?path.dirname(reuse):await fs.mkdtemp(path.join(os.tmpdir(),'qif-progress-css-')),profile=reuse||path.join(temporary,'profile'),out=path.join(host,'.local/artifacts/extension-import-progress');
 await fs.mkdir(profile,{recursive:true});await fs.mkdir(out,{recursive:true});
 const env={...process.env,NGR_E2E_USER_DATA:profile,ELECTRON_ENABLE_LOGGING:'0'};delete env.ELECTRON_RUN_AS_NODE;delete env.NODE_OPTIONS;
 let app;const report={fixtureOnly:true,cssVerificationOnly:true,noZIPImported:true,noGPUModelLoaded:true,temporary,reusedInstalledFixture:Boolean(reuse),hostInstallerBuilt:false};

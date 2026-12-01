@@ -7,10 +7,10 @@ import { loadManagedProviderConfig } from "../desktop/services/managed-provider-
 
 test("设置页可隔离测试开始命名和切图检测并显示运行状态", { timeout: 90_000 }, async () => {
   const root = path.resolve(import.meta.dirname, "..");
-  const cloudConfigured = Boolean(await loadManagedProviderConfig(path.join(root, "build/generated/managed-provider-config.json")));
-  fs.mkdirSync(path.join(root, ".tmp"), { recursive: true });
-  const runRoot = fs.mkdtempSync(path.join(root, ".tmp", "feature-tests-"));
-  const evidence = path.join(root, "artifacts", "feature-tests");
+  const cloudConfigured = Boolean(await loadManagedProviderConfig(path.join(root, ".local/build/managed-provider-config.json")));
+  fs.mkdirSync(path.join(root, ".local/tmp"), { recursive: true });
+  const runRoot = fs.mkdtempSync(path.join(root, ".local/tmp", "feature-tests-"));
+  const evidence = path.join(root, ".local/artifacts", "feature-tests");
   fs.mkdirSync(evidence, { recursive: true });
   const app = await electron.launch({
     args: [path.join(root, "desktop/main/index.mjs")],

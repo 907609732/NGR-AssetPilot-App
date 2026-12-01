@@ -8,9 +8,9 @@ const root = path.resolve(import.meta.dirname, "..");
 const appVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
 
 test("顶部教程合并为按版本和模块分类的软件内教程中心", { timeout: 90_000 }, async () => {
-  fs.mkdirSync(path.join(root, ".tmp"), { recursive: true });
-  const dir = fs.mkdtempSync(path.join(root, ".tmp", "tutorial-center-"));
-  const evidence = path.join(root, "artifacts", "tutorial-center");
+  fs.mkdirSync(path.join(root, ".local/tmp"), { recursive: true });
+  const dir = fs.mkdtempSync(path.join(root, ".local/tmp", "tutorial-center-"));
+  const evidence = path.join(root, ".local/artifacts", "tutorial-center");
   fs.mkdirSync(evidence, { recursive: true });
   const playerRequests = [];
   const app = await electron.launch({

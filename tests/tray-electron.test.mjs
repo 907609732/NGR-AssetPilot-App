@@ -6,8 +6,8 @@ import { _electron as electron } from "playwright";
 
 test("点击窗口关闭后缩到 Windows 托盘，重新启动请求会恢复窗口", { timeout: 45_000 }, async () => {
   const root = path.resolve(import.meta.dirname, "..");
-  fs.mkdirSync(path.join(root, ".tmp"), { recursive: true });
-  const runRoot = fs.mkdtempSync(path.join(root, ".tmp", "tray-electron-"));
+  fs.mkdirSync(path.join(root, ".local/tmp"), { recursive: true });
+  const runRoot = fs.mkdtempSync(path.join(root, ".local/tmp", "tray-electron-"));
   const electronApp = await electron.launch({
     args: [path.join(root, "desktop/main/index.mjs")],
     cwd: root,

@@ -88,7 +88,13 @@ export function readTapdDOM() {
     ...document.querySelectorAll(
       ".tapd-filter-item__value:not(.tapd-filter-item__value--empty)",
     ),
-  ].map((e) => text(e));
+  ].map((e) => {
+    const field = e.closest(".tapd-filter-item");
+    return {
+      label: text(field?.querySelector(".tapd-filter-item__label,.tapd-filter-item__name,.tapd-filter-item__title") ?? field?.firstElementChild),
+      value: text(e),
+    };
+  });
   const keyword =
     (
       document.querySelector(
@@ -108,3 +114,6 @@ export function readTapdDOM() {
   };
 }
 export type DOMCapture = ReturnType<typeof readTapdDOM>;
+export function isCurrentOwnerFilter(filter: DOMCapture["filters"][number], account: string) {
+  return Boolean(account) && /^处理人[：:]?$/.test(filter.label) && filter.value === account;
+}

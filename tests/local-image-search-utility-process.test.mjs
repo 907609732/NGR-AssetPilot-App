@@ -143,7 +143,7 @@ test("utility process 即使以 code 0 无完成消息退出也会拒绝 pending
 });
 
 test("Electron 43 可通过 process.parentPort 驱动真实 utility process", { timeout: 30_000 }, async () => {
-  const temporaryRoot = path.join(PROJECT_ROOT, ".tmp");
+  const temporaryRoot = path.join(PROJECT_ROOT, ".local/tmp");
   await mkdir(temporaryRoot, { recursive: true });
   const root = await mkdtemp(path.join(temporaryRoot, "ngr-utility-electron-"));
   const mainPath = path.join(root, "main.mjs");

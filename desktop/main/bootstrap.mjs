@@ -188,7 +188,7 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
   hardenSession(session.defaultSession);
   const managedProviderConfigPath = app.isPackaged
     ? path.join(process.resourcesPath, "managed-provider-config.json")
-    : path.resolve(moduleDirectory, "../../build/generated/managed-provider-config.json");
+    : path.resolve(moduleDirectory, "../../.local/build/managed-provider-config.json");
   const managedProviderConfig = await loadManagedProviderConfig(managedProviderConfigPath).catch((error) => {
     writeStartupLog(app, "managed-provider-config-failed", { code: errorCodeOnly(error) });
     return null;
@@ -237,7 +237,7 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
   await externalApps.initialize();
   const bundledFinderRoot = app.isPackaged
     ? path.join(process.resourcesPath, "finder-builtin")
-    : path.join(app.getAppPath(), "build", "generated", "finder-builtin");
+    : path.join(app.getAppPath(), ".local", "build", "finder-builtin");
   const bundledFinderLock = await import("../../build/finder-builtin.lock.json", { with: { type: "json" } })
     .then(module => module.default)
     .catch(error => { if (error.code !== "ERR_MODULE_NOT_FOUND") throw error; });
@@ -440,7 +440,7 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
   hardenWindow(mainWindow, { shell });
   const trayIconPath = app.isPackaged
     ? path.join(process.resourcesPath, "tray-icon.ico")
-    : path.resolve(moduleDirectory, "../../build/icon.ico");
+    : path.resolve(moduleDirectory, "../../app/assets/brand/icon.ico");
   try {
     trayController = new TrayController({
       app,

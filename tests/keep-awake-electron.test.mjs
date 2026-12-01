@@ -6,8 +6,8 @@ import { _electron as electron } from "playwright";
 
 test("keep awake settings work in Electron and survive restart", { timeout: 90_000 }, async () => {
   const root = path.resolve(import.meta.dirname, "..");
-  fs.mkdirSync(path.join(root, ".tmp"), { recursive: true });
-  const dir = fs.mkdtempSync(path.join(root, ".tmp", "keep-awake-ui-"));
+  fs.mkdirSync(path.join(root, ".local/tmp"), { recursive: true });
+  const dir = fs.mkdtempSync(path.join(root, ".local/tmp", "keep-awake-ui-"));
   const launch = () => electron.launch({ args: [path.join(root, "desktop/main/index.mjs")], cwd: root,
     env: { ...process.env, NGR_E2E_USER_DATA: path.join(dir, "UserData"), APPDATA: path.join(dir, "Roaming"), LOCALAPPDATA: path.join(dir, "Local"), ELECTRON_ENABLE_LOGGING: "0" } });
   let app = await launch();
@@ -23,8 +23,8 @@ test("keep awake settings work in Electron and survive restart", { timeout: 90_0
     await page.waitForFunction(async () => (await window.ngrDesktop.keepAwake.getState()).mouseState === "running", undefined, { timeout: 20000 });
     assert.equal((await page.evaluate(() => window.ngrDesktop.keepAwake.getState())).systemActive, true);
     await page.waitForFunction(() => document.getElementById("keepAwakeStatus").textContent.includes("待命"));
-    fs.mkdirSync(path.join(root, "artifacts/keep-awake"), { recursive: true });
-    await page.screenshot({ path: path.join(root, "artifacts/keep-awake/settings.png") });
+    fs.mkdirSync(path.join(root, ".local/artifacts/keep-awake"), { recursive: true });
+    await page.screenshot({ path: path.join(root, ".local/artifacts/keep-awake/settings.png") });
     await app.close();
     app = await launch(); page = await app.firstWindow();
     await page.waitForFunction(async () => window.ngrDesktop?.keepAwake && (await window.ngrDesktop.keepAwake.getState()).mouseState === "running");

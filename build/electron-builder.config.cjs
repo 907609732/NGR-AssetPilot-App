@@ -52,7 +52,7 @@ const windowsTargets = edition === "prod"
     ];
 const extraResources = [
   {
-    from: path.join(projectRoot, "build", "icon.ico"),
+    from: path.join(projectRoot, "app/assets/brand", "icon.ico"),
     to: "tray-icon.ico",
   },
 ];
@@ -61,11 +61,11 @@ if (fs.existsSync(installationReleaseNotesPath)) {
   extraResources.push({ from: installationReleaseNotesPath, to: "installation-release-notes.md" });
 }
 const finderLockPath = path.join(projectRoot, "build", "finder-builtin.lock.json");
-const finderAsar = path.join(projectRoot, "build", "generated", "finder-builtin", "resources", "app.asar");
+const finderAsar = path.join(projectRoot, ".local", "build", "finder-builtin", "resources", "app.asar");
 if (fs.existsSync(finderLockPath)) {
   extraResources.push({ from: finderAsar, to: "finder-builtin/resources/app.asar" });
 }
-const managedProviderConfigPath = path.join(projectRoot, "build", "generated", "managed-provider-config.json");
+const managedProviderConfigPath = path.join(projectRoot, ".local", "build", "managed-provider-config.json");
 if (!releasePolicy.offlineTranslationOnly && fs.existsSync(managedProviderConfigPath)) {
   extraResources.push({
     from: managedProviderConfigPath,
@@ -113,7 +113,7 @@ module.exports = {
   directories: {
     app: projectRoot,
     buildResources: path.join(projectRoot, "build"),
-    output: path.join(projectRoot, "artifacts", edition),
+    output: path.join(projectRoot, ".local/artifacts", edition),
   },
   files: [
     "desktop/**/*",
@@ -123,7 +123,7 @@ module.exports = {
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
     "!app/API配置文件/**/*",
-    "!build/generated/**/*",
+    "!.local/build/**/*",
     "!desktop/services/test-secrets.mjs",
     "!node_modules/onnxruntime-web/**/*",
     "!node_modules/onnxruntime-node/bin/**/*",
@@ -134,7 +134,7 @@ module.exports = {
   ],
   extraResources,
   win: {
-    icon: path.join(projectRoot, "build", "icon.ico"),
+    icon: path.join(projectRoot, "app/assets/brand", "icon.ico"),
     target: windowsTargets,
     verifyUpdateCodeSignature: false,
     legalTrademarks: productName,

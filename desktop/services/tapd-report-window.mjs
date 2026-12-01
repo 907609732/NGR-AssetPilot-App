@@ -1,5 +1,7 @@
 import path from "node:path";
 import { statSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { isTrustedAppUrl } from "../main/security.mjs";
 import { bugMediaFileResponse } from "./tapd-media-response.mjs";
@@ -172,7 +174,7 @@ export class TapdReportWindowService {
       const file = await this.mediaLibrary.resolve(store.load(), input);
       this.shell.showItemInFolder(file.absolutePath);
     });
-    this.#handle("tapd:export", async (input) => this.#export(input));
+    this.#handle("tapd:export", async (input) => this.#runJob(() => this.#export(input)));
     this.#handle("tapd:copy", async (input) => this.#copy(input));
     this.#handle("tapd:open-path", async (requestedPath) => {
       const { store } = await this.#ensureReady();
@@ -206,33 +208,67 @@ export class TapdReportWindowService {
         ? path.join(this.app.getPath("userData"), "tapd-report")
         : path.join(this.app.getPath("appData"), "TAPD月报工具");
       this.store = await this.runtime.LocalStore.open(dataRoot);
-      this.collector = new this.runtime.TapdCollector(path.join(dataRoot, "tapd-browser"), (progress) => {
-        if (this.window && !this.window.isDestroyed()) this.window.webContents.send("tapd:progress", progress);
-      });
+      this.collector = new this.runtime.TapdCollector(path.join(dataRoot, "tapd-browser"), (progress) => this.#reportProgress(progress));
     }
     return { runtime: this.runtime, store: this.store, collector: this.collector };
+  }
+
+  #reportProgress(progress) {
+    if (this.window && !this.window.isDestroyed()) this.window.webContents.send("tapd:progress", progress);
+  }
+
+  async #monthlyImages(runtime, state, period, collector, temp) {
+    const tickets = runtime.selectMonthlyImageTickets(state, period);
+    if (!tickets.length) return { images: [], failedCount: 0 };
+    const library = new runtime.BugMediaLibrary();
+    const cachedState = { ...state, exports: state.exports.filter((entry) => !entry.draft) };
+    const cached = new Map((await library.list(cachedState, period)).map((group) => [group.bugId, group]));
+    const counts = new Map();
+    for (const ticket of tickets) counts.set(ticket.shortId, (counts.get(ticket.shortId) ?? 0) + 1);
+    const images = [];
+    let failedCount = 0;
+    const read = async (fromState, ticket, group) => {
+      for (const item of group?.items ?? []) {
+        if (item.kind !== "image") continue;
+        try {
+          const file = await library.resolve(fromState, { period, bugId: group.bugId, mediaId: item.id });
+          images.push({ ...item, bugId: ticket.shortId, sourceKey: ticket.sourceKey, title: ticket.title,
+            url: ticket.url, absolutePath: file.absolutePath });
+        } catch { failedCount++; }
+      }
+    };
+    const missing = [];
+    for (const ticket of tickets) {
+      const group = /\/bug\//.test(new URL(ticket.url).pathname) && counts.get(ticket.shortId) === 1
+        ? cached.get(ticket.shortId) : undefined;
+      if (group?.title === runtime.sanitizePathPart(ticket.title, "未命名", 70) && group.items.some(({ kind }) => kind === "image"))
+        await read(cachedState, ticket, group);
+      else missing.push({ ...ticket, storageId: String(missing.length + 1) });
+    }
+    for (let i = 0; i < missing.length; i += 200) {
+      const batch = missing.slice(i, i + 200);
+      const outputPath = runtime.unusedBugImageDirectory(temp, period);
+      const result = await collector.extractBugImages(batch, outputPath, { imagesOnly: true, account: state.capture.account });
+      if (result.canceled) throw new Error("已停止月报图片提取");
+      if (result.message) throw new Error(result.message);
+      failedCount += result.failedCount;
+      const downloaded = { ...state, exports: [{ kind: "bug-images", path: outputPath }] };
+      const groups = new Map((await library.list(downloaded, period)).map((group) => [group.bugId, group]));
+      for (const ticket of batch) await read(downloaded, ticket, groups.get(ticket.storageId));
+    }
+    return { images, failedCount };
   }
 
   async #export(input) {
     if (!input || !["xlsx", "txt", "md", "csv"].includes(input.kind)) throw new Error("不支持的格式");
     if (input.includeBugImages && input.kind !== "xlsx") throw new Error("只有月报 Excel 支持附带 Bug 图片");
-    const { runtime, store } = await this.#ensureReady();
+    const { runtime, store, collector } = await this.#ensureReady();
     const state = store.load();
     const request = input.kind === "csv"
       ? { ...input, draft: !state.capture?.complete || !runtime.captureCovers(state.capture, input.period) }
       : input;
     if (request.kind !== "csv" && !request.draft && runtime.exportProblems(state, request.period).length) {
       throw new Error("仍有待确认项，请先完成整理或导出草稿");
-    }
-    let images = [];
-    if (request.includeBugImages) {
-      const groups = await this.mediaLibrary.list(state, request.period);
-      const selected = runtime.selectReportBugImages(state, request.period, groups);
-      if (!selected.length) throw new Error("当前报告范围没有已提取的 Bug 图片，请先点击“提取 Bug 图片和视频”");
-      images = await Promise.all(selected.map(async ({ mediaId, ...image }) => {
-        const file = await this.mediaLibrary.resolve(state, { period: request.period, bugId: image.bugId, mediaId });
-        return { ...image, absolutePath: file.absolutePath, mimeType: file.mimeType };
-      }));
     }
     const result = await this.dialog.showSaveDialog(this.window, {
       title: "保存报表",
@@ -244,7 +280,22 @@ export class TapdReportWindowService {
       ? result.filePath
       : `${result.filePath}.${request.kind}`;
     const outputPath = runtime.unusedPath(filename);
-    await runtime.writeExport(outputPath, request.kind, state, request.period, request.draft, this.templatePath, images);
+    const temp = request.includeBugImages ? await mkdtemp(path.join(tmpdir(), "tapd-monthly-")) : null;
+    try {
+      if (temp) this.#reportProgress({ phase: "exporting-images", message: "正在查找月报单据图片…" });
+      const { images, failedCount } = temp
+        ? await this.#monthlyImages(runtime, state, request.period, collector, temp)
+        : { images: [], failedCount: 0 };
+      if (temp) this.#reportProgress({ phase: "exporting-images", message: "正在筛选游戏截图并写入月报…" });
+      const written = await runtime.writeExport(outputPath, request.kind, state, request.period, request.draft, this.templatePath, images);
+      if (temp) {
+        const failures = failedCount + written.failedCount;
+        const message = written.imageCount ? `已嵌入 ${written.imageCount} 张游戏截图` : "本次没有可嵌入的游戏截图";
+        this.#reportProgress({ phase: "export-images-done", message: failures ? `${message}，${failures} 项图片未能读取` : message });
+      }
+    } finally {
+      if (temp) await rm(temp, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => {});
+    }
     store.recordExport(outputPath, request.kind, request.draft);
     return outputPath;
   }

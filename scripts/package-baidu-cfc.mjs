@@ -7,7 +7,7 @@ import AdmZip from "adm-zip";
 import { projectRoot } from "./project-env.mjs";
 
 const sourceDirectory = path.join(projectRoot, "infra", "cfc", "baidu-translation");
-const outputDirectory = path.join(projectRoot, "artifacts", "cfc");
+const outputDirectory = path.join(projectRoot, ".local/artifacts", "cfc");
 const outputPath = path.join(outputDirectory, "NGR-AssetPilot-Baidu-CFC.zip");
 const checksumPath = `${outputPath}.sha256`;
 const allowedFiles = ["index.js", "package.json"];

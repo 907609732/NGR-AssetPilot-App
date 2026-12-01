@@ -9,11 +9,11 @@ import { loadManagedProviderConfig } from "../desktop/services/managed-provider-
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const appEntry = path.join(projectRoot, "desktop", "main", "index.mjs");
-const cloudConfigured = Boolean(await loadManagedProviderConfig(path.join(projectRoot, "build/generated/managed-provider-config.json")));
+const cloudConfigured = Boolean(await loadManagedProviderConfig(path.join(projectRoot, ".local/build/managed-provider-config.json")));
 
 test("离线时可取消或确认删除模型，已安装列表和提示随结果更新", { timeout: 45_000 }, async () => {
-  fs.mkdirSync(path.join(projectRoot, ".tmp"), { recursive: true });
-  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".tmp", "offline-model-removal-"));
+  fs.mkdirSync(path.join(projectRoot, ".local/tmp"), { recursive: true });
+  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".local/tmp", "offline-model-removal-"));
   const electronApp = await electron.launch({
     args: [appEntry], cwd: projectRoot,
     env: { ...process.env, NGR_E2E_USER_DATA: path.join(runRoot, "UserData") },
@@ -95,8 +95,8 @@ async function waitForMaximizedWindow(electronApp, timeoutMs = 10_000) {
 }
 
 test("Electron development app boots with the Dev identity and an isolated renderer", { timeout: 45_000 }, async () => {
-  fs.mkdirSync(path.join(projectRoot, ".tmp"), { recursive: true });
-  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".tmp", "electron-smoke-"));
+  fs.mkdirSync(path.join(projectRoot, ".local/tmp"), { recursive: true });
+  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".local/tmp", "electron-smoke-"));
   const appData = path.join(runRoot, "Roaming");
   const localAppData = path.join(runRoot, "Local");
   fs.mkdirSync(appData, { recursive: true });
@@ -191,16 +191,16 @@ test("Electron development app boots with the Dev identity and an isolated rende
     assert.equal(homeLayout.secondaryActionsAtBottomCenter, true);
     assert.equal(await window.locator("#feedbackFormLink").isVisible(), true);
     assert.match(await window.locator("#feedbackFormLink").innerText(), /反馈与建议/);
-    await window.screenshot({ path: path.join(projectRoot, ".tmp", "home-tapd-entry.png"), fullPage: true });
+    await window.screenshot({ path: path.join(projectRoot, ".local/tmp", "home-tapd-entry.png"), fullPage: true });
 
     await window.locator("#moreFeaturesEntry").click();
     assert.equal(await window.locator("#moreFeaturesPopover .more-feature-item").count(), 4);
-    await window.screenshot({ path: path.join(projectRoot, ".tmp", "home-more-features.png"), fullPage: true });
+    await window.screenshot({ path: path.join(projectRoot, ".local/tmp", "home-more-features.png"), fullPage: true });
     await window.locator("#figmaVariantsEntry").click();
     assert.equal(await window.locator("#moreFeaturesPopover").isVisible(), false);
     assert.equal(await window.locator("#figmaVariantsDialog").isVisible(), true);
     assert.equal(await window.locator("#figmaVariantsDownload").getAttribute("href"), "https://github.com/907609732/NGR-Figma-UI-Forge/releases/latest");
-    await window.screenshot({ path: path.join(projectRoot, ".tmp", "figma-variants-dialog.png"), fullPage: true });
+    await window.screenshot({ path: path.join(projectRoot, ".local/tmp", "figma-variants-dialog.png"), fullPage: true });
     await window.keyboard.press("Escape");
     assert.equal(await window.locator("#figmaVariantsDialog").isVisible(), false);
     const finderStatus = await window.evaluate(() => window.ngrDesktop.finderExtension.status());
@@ -211,7 +211,7 @@ test("Electron development app boots with the Dev identity and an isolated rende
       assert.equal(await window.locator("#finderExtensionDialog").isVisible(), true);
       assert.equal(await window.locator("#finderExtensionDownload").isVisible(), false);
       assert.equal(await window.locator("#finderExtensionChoose").isVisible(), true);
-      await window.screenshot({ path: path.join(projectRoot, ".tmp", "finder-extension-manager.png"), fullPage: true });
+      await window.screenshot({ path: path.join(projectRoot, ".local/tmp", "finder-extension-manager.png"), fullPage: true });
       await window.keyboard.press("Escape");
     }
 
@@ -222,31 +222,46 @@ test("Electron development app boots with the Dev identity and an isolated rende
     const tapdWindow = await tapdWindowPromise;
     await tapdWindow.waitForLoadState("domcontentloaded");
     await tapdWindow.waitForFunction(() => Boolean(window.tapd?.load));
-    await tapdWindow.getByRole("button", { name: "登录 TAPD" }).waitFor({ state: "visible" });
+    const dateMenu = tapdWindow.locator(".period-menu summary");
+    await dateMenu.click();
     assert.match(await tapdWindow.title(), /TAPD 周报／月报/);
     const weekStart = tapdWindow.getByLabel("周报开始日期");
     const weekEnd = tapdWindow.getByLabel("周报结束日期");
     await tapdWindow.getByRole("button", { name: "本周", exact: true }).click();
     const currentWeekStart = await weekStart.inputValue();
+    await dateMenu.click();
     await tapdWindow.getByRole("button", { name: "上周", exact: true }).click();
     assert.equal(await weekStart.inputValue(), new Date(Date.parse(`${currentWeekStart}T00:00:00Z`) - 7 * 86400000).toISOString().slice(0, 10));
     assert.equal(await weekEnd.inputValue(), new Date(Date.parse(`${currentWeekStart}T00:00:00Z`) - 86400000).toISOString().slice(0, 10));
+    await dateMenu.click();
     await tapdWindow.getByRole("button", { name: "今天", exact: true }).click();
     assert.equal(await weekStart.inputValue(), await weekEnd.inputValue());
+    const steps = tapdWindow.getByRole("list", { name: "报表操作步骤" });
+    assert.deepEqual(await steps.locator(".step-number").allTextContents(), ["1", "2", "3", "4"]);
+    assert.equal(await steps.getByRole("button", { name: "确认等级 / 分类" }).isDisabled(), true);
+    assert.equal(await steps.getByRole("button", { name: "复制周报纯文本" }).isDisabled(), true);
+    const more = tapdWindow.locator(".report-actions summary").getByText("更多", { exact: true });
+    await more.click();
     assert.equal(await tapdWindow.getByRole("button", { name: "登录 TAPD" }).isVisible(), true);
+    assert.equal(await tapdWindow.getByRole("button", { name: "清除所有数据" }).isVisible(), true);
     assert.equal(await tapdWindow.getByRole("button", { name: "抓取所选日期" }).isVisible(), true);
     const extractBugImages = tapdWindow.getByRole("button", { name: "提取 Bug 图片和视频" });
     assert.equal(await extractBugImages.isVisible(), true);
     assert.equal(await extractBugImages.isDisabled(), true);
     assert.match(await extractBugImages.getAttribute("title"), /先抓取所选日期/);
+    const exports = tapdWindow.locator(".report-actions summary").getByText("导出", { exact: true });
+    await exports.click();
     assert.equal(await tapdWindow.getByRole("button", { name: "下载月报 Excel" }).isVisible(), true);
-    const includeBugImages = tapdWindow.getByRole("checkbox", { name: "月报附带 Bug 图片" });
+    const includeBugImages = tapdWindow.getByRole("checkbox", { name: "月报附带游戏截图" });
     assert.equal(await includeBugImages.isVisible(), true);
-    assert.equal(await includeBugImages.isChecked(), false);
-    await includeBugImages.check();
     assert.equal(await includeBugImages.isChecked(), true);
-    assert.equal(await tapdWindow.getByRole("button", { name: "清除所有数据" }).isVisible(), true);
-    await tapdWindow.screenshot({ path: path.join(projectRoot, ".tmp", "tapd-report-integration.png"), fullPage: true });
+    await includeBugImages.uncheck();
+    assert.equal(await includeBugImages.isChecked(), false);
+    await exports.click();
+    await tapdWindow.getByRole("button", { name: "月报", exact: true }).click();
+    assert.equal(await tapdWindow.getByRole("button", { name: "下载月报 Excel", exact: true }).isVisible(), true);
+    await tapdWindow.getByRole("button", { name: "周报", exact: true }).click();
+    await tapdWindow.screenshot({ path: path.join(projectRoot, ".local/tmp", "tapd-report-integration.png"), fullPage: true });
     await tapdWindow.close();
     assert.equal(await window.locator("#moreFeaturesPopover").isVisible(), false);
 
@@ -318,7 +333,7 @@ test("Electron development app boots with the Dev identity and an isolated rende
     assert.match(await window.locator("#dailyReportCategorySummary").innerText(), /运营活动 1/);
     assert.equal(await window.locator("#dailyReportCopy").isEnabled(), true);
     assert.equal(await window.locator("#dailyReportExport").isEnabled(), true);
-    await window.screenshot({ path: path.join(projectRoot, ".tmp", "daily-report-preview.png"), fullPage: true });
+    await window.screenshot({ path: path.join(projectRoot, ".local/tmp", "daily-report-preview.png"), fullPage: true });
     await window.locator("#dailyReportCategoryFilter").selectOption("商业化");
     await window.waitForFunction(() => document.querySelector("#dailyReportVisibleCount")?.textContent === "显示 1 / 2 行");
     await window.locator('#dailyReportTableBody textarea[data-field="objectName"]').fill("【商业化】竹庭清赏活动-联调修改");
@@ -529,7 +544,7 @@ test("Electron development app boots with the Dev identity and an isolated rende
 });
 
 test("Electron test app boots with the Test identity and a visible badge", { timeout: 30_000 }, async () => {
-  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".tmp", "electron-test-smoke-"));
+  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".local/tmp", "electron-test-smoke-"));
   const electronApp = await electron.launch({
     args: [appEntry, "--ngr-edition=test"],
     cwd: projectRoot,

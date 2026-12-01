@@ -49,8 +49,8 @@ function seedLibrary(storage, { id, root, name, count, prefix = "" }) {
 }
 
 test("本地搜图默认素材库支持文件夹、100张分页、筛选和快速切库", { timeout: 45_000 }, async () => {
-  fs.mkdirSync(path.join(projectRoot, ".tmp"), { recursive: true });
-  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".tmp", "asset-browser-e2e-"));
+  fs.mkdirSync(path.join(projectRoot, ".local/tmp"), { recursive: true });
+  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".local/tmp", "asset-browser-e2e-"));
   const userData = path.join(runRoot, "UserData");
   const dataRoot = path.join(userData, "local-image-search");
   const storage = new LocalImageSearchStorage({ dataRoot });

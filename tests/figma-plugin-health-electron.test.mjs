@@ -8,7 +8,7 @@ import { _electron as electron } from "playwright";
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 test("Figma 插件检测逐项失败即提示，支持重测、取消与关闭后重开", { timeout: 45_000 }, async () => {
-  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".tmp", "figma-health-"));
+  const runRoot = fs.mkdtempSync(path.join(projectRoot, ".local/tmp", "figma-health-"));
   const app = await electron.launch({
     args: [projectRoot],
     cwd: projectRoot,
@@ -59,7 +59,7 @@ test("Figma 插件检测逐项失败即提示，支持重测、取消与关闭�
     await page.waitForFunction(() => !document.querySelector("#figmaPluginHealthRun").disabled);
     assert.match(await page.locator("#figmaPluginHealthResults").innerText(), /连接失败/);
     assert.match(await page.locator("#figmaPluginHealthResults").innerText(), /ERR_CONNECTION_REFUSED/);
-    await page.screenshot({ path: path.join(projectRoot, ".tmp", "figma-plugin-health-failure.png") });
+    await page.screenshot({ path: path.join(projectRoot, ".local/tmp", "figma-plugin-health-failure.png") });
 
     await app.evaluate(() => { globalThis.figmaHealthTest.failHost = ""; globalThis.figmaHealthTest.delayMs = 0; });
     await run.click();

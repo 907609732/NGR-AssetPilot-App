@@ -29,9 +29,9 @@ Get-FileHash .\NGR-AssetPilot-3.0.25-Setup-x64.exe -Algorithm SHA256
 
 | 版本 | 应用名称 | 主应用数据目录 | 构建输出 |
 | --- | --- | --- | --- |
-| 正式版 | `NGR AssetPilot` | `%APPDATA%\NGR AssetPilot` | `artifacts/prod` |
-| 开发版 | `NGR AssetPilot Dev` | `%APPDATA%\NGR AssetPilot Dev` | `artifacts/dev` |
-| 测试版 | `NGR AssetPilot Test` | `%APPDATA%\NGR AssetPilot Test` | `artifacts/test` |
+| 正式版 | `NGR AssetPilot` | `%APPDATA%\NGR AssetPilot` | `.local/artifacts/prod` |
+| 开发版 | `NGR AssetPilot Dev` | `%APPDATA%\NGR AssetPilot Dev` | `.local/artifacts/dev` |
+| 测试版 | `NGR AssetPilot Test` | `%APPDATA%\NGR AssetPilot Test` | `.local/artifacts/test` |
 
 三版拥有不同应用 ID 和主数据目录，命名工作区、项目设置、API 凭据、图库索引、模型与缩略图分别管理。首次启动且目标目录尚无搜图资料时，程序可能从兼容的旧版目录复制本地搜图资料，原目录保留；这不是持续同步。
 

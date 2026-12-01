@@ -1,7 +1,6 @@
 import ExcelJS from "exceljs";
-import sharp from "sharp";
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { dirname, extname, basename, join } from "node:path";
 import {
   buildReport,
@@ -14,6 +13,8 @@ import {
   weeklyText,
 } from "../shared/report";
 import type { BugMediaGroup, ExportKind, LocalState, Period } from "../shared/types";
+import { prepareMonthlyImages } from "./monthly-images";
+import { embedCellImages } from "./xlsx-cell-images";
 
 export interface ReportBugImage {
   bugId: string;
@@ -28,6 +29,7 @@ export interface ReportBugImage {
 export interface EmbeddedBugImage extends Omit<ReportBugImage, "mediaId"> {
   absolutePath: string;
   mimeType?: string;
+  sourceKey?: string;
 }
 
 export const safeFilename = (text: string) =>
@@ -115,7 +117,7 @@ export function selectReportBugImages(state: LocalState, period: Period, groups:
   for (const entry of buildReport(state, period).entries) {
     for (const key of entry.sourceKeys) {
       const raw = rawByKey.get(key);
-      if (!raw || raw.type.toLowerCase() !== "bug" || seen.has(raw.shortId)) continue;
+      if (!raw || seen.has(raw.shortId)) continue;
       seen.add(raw.shortId);
       const group = mediaByBug.get(raw.shortId);
       for (const item of group?.items ?? []) {
@@ -131,40 +133,6 @@ export function selectReportBugImages(state: LocalState, period: Period, groups:
   return selected;
 }
 
-async function addBugImageAppendix(workbook: ExcelJS.Workbook, images: EmbeddedBugImage[]) {
-  const sheet = workbook.addWorksheet("Bug图片附件");
-  sheet.columns = [
-    { header: "Bug 单号", key: "bugId", width: 18 },
-    { header: "Bug 标题", key: "title", width: 52 },
-    { header: "来源", key: "source", width: 12 },
-    { header: "文件名", key: "fileName", width: 40 },
-    { header: "图片", key: "image", width: 50 },
-  ];
-  sheet.getRow(1).height = 28;
-  sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-  sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF285CE3" } };
-  sheet.views = [{ state: "frozen", ySplit: 1 }];
-  for (const image of images) {
-    const row = sheet.addRow({ title: image.title, source: image.source, fileName: image.fileName });
-    row.height = 155;
-    row.alignment = { vertical: "middle", wrapText: true };
-    const label = `#${image.bugId}`;
-    row.getCell(1).value = /^https:\/\/tapd\.tencent\.com\/tapd_fe\/\d+\//.test(image.url)
-      ? { text: label, hyperlink: image.url }
-      : label;
-    const format = image.mimeType?.replace(/^image\//, "") || extname(image.absolutePath).slice(1).toLowerCase();
-    const extension = format === "jpg" ? "jpeg" : format;
-    const imageId = extension === "png" || extension === "jpeg" || extension === "gif"
-      ? workbook.addImage({ filename: image.absolutePath, extension })
-      : workbook.addImage({ buffer: await sharp(await readFile(image.absolutePath), { animated: false, limitInputPixels: 250_000_000 }).rotate().png().toBuffer(), extension: "png" });
-    const scale = Math.min(330 / Math.max(image.width, 1), 190 / Math.max(image.height, 1), 1);
-    sheet.addImage(imageId, {
-      tl: { col: 4.1, row: row.number - 1 + 0.08 },
-      ext: { width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale)) },
-      editAs: "oneCell",
-    });
-  }
-}
 export async function writeExport(
   path: string,
   kind: ExportKind,
@@ -180,19 +148,23 @@ export async function writeExport(
       `请先完成整理，或选择导出草稿：${problems.slice(0, 3).join("；")}`,
     );
   const report = buildReport(state, period);
-  if (kind === "csv")
-    return writeFile(path, rawCsv(state, period), {
+  if (kind === "csv") {
+    await writeFile(path, rawCsv(state, period), {
       encoding: "utf8",
       flag: "wx",
     });
-  if (kind !== "xlsx")
-    return writeFile(
+    return { imageCount: 0, failedCount: 0 };
+  }
+  if (kind !== "xlsx") {
+    await writeFile(
       path,
       kind === "md"
         ? weeklyMarkdown(report, draft, state.settings.weeklyContent)
         : weeklyText(report, draft, state.settings.weeklyContent),
       { encoding: "utf8", flag: "wx" },
     );
+    return { imageCount: 0, failedCount: 0 };
+  }
   const source = new ExcelJS.Workbook();
   await source.xlsx.readFile(template);
   const original = source.worksheets[0];
@@ -213,6 +185,9 @@ export async function writeExport(
     structuredClone(original.getCell(2, i + 1).style),
   );
   const defaultHeight = original.getRow(2).height ?? 80;
+  const rawByKey = new Map((state.capture?.items ?? []).map((item) => [item.key, item]));
+  const rowsByTicket = new Map<string, number>();
+  const rowsBySource = new Map<string, number>();
   for (const group of reportGroups(report.entries)) {
     group.entries.forEach((entry, index) => {
       const prefix =
@@ -243,13 +218,41 @@ export async function writeExport(
         0,
       );
       row.height = Math.max(defaultHeight, Math.ceil(textUnits / 58) * 15 + 12);
+      for (const key of entry.sourceKeys) {
+        rowsBySource.set(key, row.number);
+        const id = rawByKey.get(key)?.shortId;
+        if (id && !rowsByTicket.has(id)) rowsByTicket.set(id, row.number);
+      }
     });
   }
-  sheet.pageSetup.printArea = `A1:L${Math.max(1, sheet.rowCount)}`;
-  if (images.length) await addBugImageAppendix(workbook, images);
+  const rowOf = (image: EmbeddedBugImage) => image.sourceKey ? rowsBySource.get(image.sourceKey) : rowsByTicket.get(image.bugId);
+  const selected = images.filter((image) => rowOf(image) !== undefined)
+    .sort((a, b) => rowOf(a)! - rowOf(b)!);
+  const prepared = await prepareMonthlyImages(selected);
+  const nextByRow = new Map<number, number>();
+  let lastColumn = 12;
+  const cells = prepared.images.map(({ source, data }) => {
+    const number = rowOf(source)!;
+    const row = sheet.getRow(number);
+    const column = nextByRow.get(number) ?? 13;
+    nextByRow.set(number, column + 1);
+    lastColumn = Math.max(lastColumn, column);
+    row.height = Math.max(row.height ?? 0, 148);
+    const cell = row.getCell(column);
+    cell.value = { error: "#VALUE!" };
+    return { address: cell.address, data };
+  });
+  for (let i = 13; i <= lastColumn; i++) {
+    sheet.getColumn(i).width = 36;
+    const header = sheet.getCell(1, i);
+    header.style = structuredClone(sheet.getCell(1, 12).style);
+    header.value = i === 13 ? "游戏截图" : `游戏截图 ${i - 12}`;
+  }
+  sheet.pageSetup.printArea = `A1:${sheet.getCell(1, lastColumn).address.replace(/1$/, "")}${Math.max(1, sheet.rowCount)}`;
   workbook.creator = "TAPD月报工具";
   workbook.modified = new Date();
   // Exclusive creation also guards a race after choosing a versioned filename.
   const buffer = await workbook.xlsx.writeBuffer();
-  await writeFile(path, Buffer.from(buffer), { flag: "wx" });
+  await writeFile(path, embedCellImages(Buffer.from(buffer), cells), { flag: "wx" });
+  return { imageCount: cells.length, failedCount: prepared.failedCount };
 }

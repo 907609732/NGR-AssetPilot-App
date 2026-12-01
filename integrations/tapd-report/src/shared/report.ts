@@ -134,6 +134,8 @@ export function isNoiseTag(tag: string): boolean {
     /^\d+\s*(?:GB?|×\d+|x\d+)$/i.test(tag)
   );
 }
+const fashionCommercialTag = /^时装\s*[&＆]\s*商业化活动$/;
+
 export function cleanTitle(
   raw: string,
   settings: Settings,
@@ -155,7 +157,9 @@ export function cleanTitle(
     ...new Set(matches.map((r) => r.category.trim()).filter(Boolean)),
   ];
   let category = matchedCategories.length === 1 ? matchedCategories[0] : "";
-  if (!matches.length) {
+  if (!matches.length && tags.some((tag) => fashionCommercialTag.test(tag))) {
+    category = "商业化";
+  } else if (!matches.length) {
     const categories = new Set<string>();
     for (const tag of tags) {
       if (/^(活动|活动中心|运营活动)$/.test(tag)) categories.add("运营活动");
@@ -173,7 +177,7 @@ export function cleanTitle(
       const t = tag.trim();
       return isNoiseTag(t) ||
         /^(活动|活动中心|运营活动|商业化|系统)$/.test(t) ||
-        (!!category && t === "时装&商业化活动")
+        (!!category && fashionCommercialTag.test(t))
         ? ""
         : whole;
     })

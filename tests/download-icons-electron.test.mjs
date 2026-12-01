@@ -8,9 +8,9 @@ import { loadManagedProviderConfig } from "../desktop/services/managed-provider-
 
 test("下载主按钮直接导出、设置记忆与 EXE 图标显示", { timeout: 120_000 }, async () => {
   const root = path.resolve(import.meta.dirname, "..");
-  const cloudConfigured = Boolean(await loadManagedProviderConfig(path.join(root, "build/generated/managed-provider-config.json")));
-  fs.mkdirSync(path.join(root, ".tmp"), { recursive: true });
-  const dir = fs.mkdtempSync(path.join(root, ".tmp", "download-icons-"));
+  const cloudConfigured = Boolean(await loadManagedProviderConfig(path.join(root, ".local/build/managed-provider-config.json")));
+  fs.mkdirSync(path.join(root, ".local/tmp"), { recursive: true });
+  const dir = fs.mkdtempSync(path.join(root, ".local/tmp", "download-icons-"));
   const userData = path.join(dir, "UserData");
   fs.mkdirSync(userData);
   const realArtHub = "D:\\Program Files\\ArtHub\\ArtHub.exe";
@@ -19,7 +19,7 @@ test("下载主按钮直接导出、设置记忆与 EXE 图标显示", { timeout
     { id: "arthub", name: "ArtHub", executablePath: fs.existsSync(realArtHub) ? realArtHub : executable, builtin: true },
     { id: "custom_icon", name: "自定义应用", executablePath: executable, builtin: false },
   ] }));
-  const evidence = path.join(root, "artifacts/download-icons");
+  const evidence = path.join(root, ".local/artifacts/download-icons");
   fs.mkdirSync(evidence, { recursive: true });
   const launch = () => electron.launch({ args: [path.join(root, "desktop/main/index.mjs")], cwd: root,
     env: { ...process.env, NGR_E2E_USER_DATA: userData, ELECTRON_ENABLE_LOGGING: "0" } });

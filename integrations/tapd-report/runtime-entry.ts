@@ -17,6 +17,7 @@ export {
   readBugImagesDOM,
   sanitizePathPart,
   selectBugImageTickets,
+  selectMonthlyImageTickets,
   unusedBugImageDirectory,
 } from "./src/main/bug-images";
 export {

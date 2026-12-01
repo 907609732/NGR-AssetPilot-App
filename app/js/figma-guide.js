@@ -5,9 +5,9 @@
   const image = document.getElementById("figmaGuideImage");
   let mounted = false;
 
-  const picture = (file, description, narrow = false) => `<figure class="figma-guide-figure${narrow ? " is-narrow" : ""}"><button type="button" data-guide-image="${file}" aria-label="放大图片：${description}"><img src="tutorials/figma/${file}" alt="${description}" loading="lazy" /><span>点击图片放大 ↗</span></button><figcaption>${description}</figcaption></figure>`;
+  const picture = (file, description, narrow = false) => `<figure class="figma-guide-figure${narrow ? " is-narrow" : ""}"><button type="button" data-guide-image="${file}" aria-label="放大图片：${description}"><img src="assets/tutorials/figma/${file}" alt="${description}" loading="lazy" /><span>点击图片放大 ↗</span></button><figcaption>${description}</figcaption></figure>`;
 
-  const videoCard = (id, url, title, thumbnail) => `<a id="${id}" class="figma-guide-video" href="${url}" target="_blank" rel="noopener noreferrer" data-guide-external aria-label="观看${title}，在浏览器打开哔哩哔哩"><span class="figma-guide-video-thumb"><img src="tutorials/figma/${thumbnail}" alt="" /><span class="play-circle" aria-hidden="true">▶</span></span><span class="video-copy"><span class="bili-brand"><img src="tutorials/figma/icons/bilibili.svg" alt="" />哔哩哔哩视频教程</span><strong>${title}</strong><small>在浏览器观看 <span aria-hidden="true">↗</span></small></span><span class="video-arrow" aria-hidden="true">↗</span></a>`;
+  const videoCard = (id, url, title, thumbnail) => `<a id="${id}" class="figma-guide-video" href="${url}" target="_blank" rel="noopener noreferrer" data-guide-external aria-label="观看${title}，在浏览器打开哔哩哔哩"><span class="figma-guide-video-thumb"><img src="assets/tutorials/figma/${thumbnail}" alt="" /><span class="play-circle" aria-hidden="true">▶</span></span><span class="video-copy"><span class="bili-brand"><img src="assets/tutorials/figma/icons/bilibili.svg" alt="" />哔哩哔哩视频教程</span><strong>${title}</strong><small>在浏览器观看 <span aria-hidden="true">↗</span></small></span><span class="video-arrow" aria-hidden="true">↗</span></a>`;
   const downloadUrl = "https://github.com/907609732/NGR-Figma-UI-Forge/releases/latest";
 
   function mount() {
@@ -89,7 +89,7 @@
           </article>
           <article class="figma-guide-step"><h3><b>4</b> 看到 4 个按钮，就是成功了</h3>
             <p>画布会生成一组按钮，对应下面这 4 种状态：</p>
-            <figure class="figma-guide-result"><img src="tutorials/figma/four-states.png" alt="生成结果：普通、悬停、按下和禁用四种按钮外观" loading="lazy" /><figcaption><span>普通 Normal</span><span>悬停 Hover</span><span>按下 Pressed</span><span>禁用 Disabled</span></figcaption></figure>
+            <figure class="figma-guide-result"><img src="assets/tutorials/figma/four-states.png" alt="生成结果：普通、悬停、按下和禁用四种按钮外观" loading="lazy" /><figcaption><span>普通 Normal</span><span>悬停 Hover</span><span>按下 Pressed</span><span>禁用 Disabled</span></figcaption></figure>
             <p class="figma-guide-check">✓ 选中某个变体检查外观。做错了按 <kbd>Ctrl</kbd> + <kbd>Z</kbd> 撤销，重新选源按钮再试。</p>
             <p>以后需要“选中 / 未选中”的开关按钮，再尝试 <strong>选择按钮带禁用态 · 8状态</strong>，并准备名为 <code>Checked</code> 的选中标记层。先学会四状态就够了。</p>
           </article>

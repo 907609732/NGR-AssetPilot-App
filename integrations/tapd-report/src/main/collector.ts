@@ -8,6 +8,7 @@ import type {
 } from "../shared/types";
 import { cleanTitle, dateRange, defaultSettings, levelFromFixBranch, monthPeriod, todayShanghai, validLevel } from "../shared/report";
 import { collectPage } from "./collect-page";
+import { isCurrentOwnerFilter, readTapdDOM } from "./tapd-dom";
 import {
   extractBugImagesToDirectory,
   type BugImageTicket,
@@ -115,6 +116,7 @@ export class TapdCollector {
   async extractBugImages(
     tickets: BugImageTicket[],
     outputPath: string,
+    options: { imagesOnly?: boolean; account?: string } = {},
   ): Promise<BugImageExportResult> {
     if (this.running) throw new Error("已有采集或图片提取正在进行");
     this.running = true;
@@ -122,6 +124,8 @@ export class TapdCollector {
     const detailPages: Page[] = [];
     try {
       const page = await this.authenticatedPage();
+      if (options.account && await page.locator(".avatar-nav[title]").first().getAttribute("title") !== options.account)
+        throw new Error("TAPD 登录账号已变化，请用当前账号重新抓取后再导出");
       for (let index = 0; index < Math.min(2, tickets.length) && !this.stopped; index++) {
         const detailPage = await this.context!.newPage();
         detailPages.push(detailPage);
@@ -136,6 +140,7 @@ export class TapdCollector {
         outputPath,
         progress: (progress) => this.progress(progress),
         stopped: () => this.stopped,
+        imagesOnly: options.imagesOnly,
       });
     } finally {
       await Promise.allSettled(detailPages.map((page) => page.close()));
@@ -199,8 +204,10 @@ export class TapdCollector {
           ".tapd-filter-item__value:not(.tapd-filter-item__value--empty)",
         ),
       });
-      if (!(await active.count())) break;
-      await active.first().locator(".close-field").click();
+      const { filters, account } = await page.evaluate(readTapdDOM);
+      const index = filters.findIndex((filter) => !isCurrentOwnerFilter(filter, account));
+      if (index < 0) break;
+      await active.nth(index).locator(".close-field").click();
       await this.settle(page);
     }
     if (await page.locator(".tapd-filter__body").isVisible())

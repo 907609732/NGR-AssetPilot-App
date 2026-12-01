@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "playwright-core";
 import type { Capture, CaptureScope, Progress, RawItem } from "../shared/types";
 import { captureScopeLabel, inPeriod, todayShanghai } from "../shared/report";
-import { readTapdDOM, type DOMCapture } from "./tapd-dom";
+import { isCurrentOwnerFilter, readTapdDOM, type DOMCapture } from "./tapd-dom";
 import { groupMayIntersect, hasDescendingDates } from "./capture-range";
 
 export async function collectPage(
@@ -37,7 +37,7 @@ export async function collectPage(
     if (dom.active !== "已办") throw new Error("已离开已办页面，请重新抓取");
     if (
       dom.scopes.some((s) => s !== "所有") ||
-      dom.filters.length ||
+      dom.filters.some((filter) => !isCurrentOwnerFilter(filter, dom.account)) ||
       dom.keyword
     )
       throw new Error("TAPD 筛选条件发生变化，请重新抓取");

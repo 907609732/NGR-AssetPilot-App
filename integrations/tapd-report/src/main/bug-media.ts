@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { open, readdir, realpath, stat } from "node:fs/promises";
+import { open, readFile, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import pLimit from "p-limit";
 import sharp from "sharp";
@@ -39,7 +39,9 @@ async function inspectFile(root: string, outputPath: string, folder: string, nam
   if (!details?.isFile() || details.size <= 0 || details.size > (kind === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) return null;
   let width = 0, height = 0, mimeType = "";
   if (kind === "image") {
-    const metadata = await sharp(absolutePath, { animated: false, limitInputPixels: 250_000_000 }).metadata().catch(() => null);
+    // libvips can keep file-backed decoders open on Windows. Monthly export
+    // must be able to remove its media directory as soon as the workbook is saved.
+    const metadata = await sharp(await readFile(absolutePath), { animated: false, limitInputPixels: 250_000_000 }).metadata().catch(() => null);
     if (!metadata?.format) return null;
     width = metadata.width ?? 0;
     height = metadata.height ?? 0;
