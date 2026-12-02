@@ -48,5 +48,30 @@ export async function prepareOfflineRuntime() {
   for (const name of ["DirectML.dll", "dxcompiler.dll", "dxil.dll", "onnxruntime_binding.node", "onnxruntime.dll"]) {
     await fs.copyFile(path.join(source, "bin/napi-v6/win32/x64", name), path.join(destination, name));
   }
+  // Windows Sandbox and clean Windows installations may have no Visual C++ CRT.
+  // Use the redistributable x64 desktop CRT supplied by the build toolchain.
+  const vswhere = path.join(process.env["ProgramFiles(x86)"], "Microsoft Visual Studio/Installer/vswhere.exe");
+  const visualStudio = execFileSync(vswhere, ["-latest", "-products", "*", "-requires",
+    "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"], { encoding: "utf8" }).trim();
+  if (!visualStudio) throw Error("Visual Studio x64 redistributable CRT not found");
+  const redist = path.join(visualStudio, "VC/Redist/MSVC");
+  const versions = (await fs.readdir(redist)).filter(name => /^\d+(?:\.\d+)+$/.test(name))
+    .sort((a,b) => b.localeCompare(a, "en", { numeric: true }));
+  let crt;
+  for (const version of versions) {
+    const arch = path.join(redist, version, "x64");
+    const candidates = await fs.readdir(arch).catch(error => { if (error.code === "ENOENT") return []; throw error; });
+    const name = candidates.find(name => /^Microsoft\.VC\d+\.CRT$/i.test(name));
+    if (name) { crt = path.join(arch, name); break; }
+  }
+  if (!crt) throw Error("Missing redistributable desktop CRT");
+  for (const file of ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_atomic_wait.dll", "vcruntime140.dll", "vcruntime140_1.dll"]) {
+    await fs.access(path.join(crt, file));
+  }
+  for (const file of (await fs.readdir(crt)).filter(name => name.toLowerCase().endsWith(".dll"))) {
+    for (const dir of [destination, path.join(target, "worker")]) {
+      await fs.copyFile(path.join(crt, file), path.join(dir, file));
+    }
+  }
   await fs.writeFile(path.join(destination, ".complete"), "bundled");
 }
