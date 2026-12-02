@@ -51,7 +51,7 @@ const windowsTargets = edition === "prod"
       { target: "portable", arch: ["x64"] },
     ];
 const extraResources = [
-  { from: path.join(projectRoot, ".local/build/offline-runtime"), to: "offline-runtime" },
+  { from: path.join(projectRoot, ".local/build/bundled-rt"), to: "rt" },
   {
     from: path.join(projectRoot, "app/assets/brand", "icon.ico"),
     to: "tray-icon.ico",

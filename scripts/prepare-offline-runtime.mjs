@@ -7,9 +7,9 @@ import AdmZip from "adm-zip";
 import { projectRoot } from "./project-env.mjs";
 
 export async function prepareOfflineRuntime() {
-  const stage = path.join(projectRoot, ".local/build/offline-runtime");
+  const stage = path.join(projectRoot, ".local/build/bundled-rt");
   const hash = "35ca7990d09b4bb2464d99ce3bcb38927e4c0ec89cab0d095897020577fd7159";
-  const target = path.join(stage, "components", "0.7.5-win32-x64-" + hash);
+  const target = path.join(stage, "finder");
   const zip = path.join(projectRoot, ".local/cache/finder-runtime-0.7.5.zip");
   const url = "https://github.com/907609732/lingtu-interface-finder-releases/releases/download/v0.7.5/quick-interface-finder-0.7.5-extension.zip";
   await fs.mkdir(path.dirname(zip), { recursive: true });

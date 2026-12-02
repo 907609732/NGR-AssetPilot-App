@@ -1,4 +1,5 @@
 import electron from "electron";
+import { bundledFinderComponentRoot } from "../services/bundled-finder-components.mjs";
 import electronLog from "electron-log/main.js";
 import { appendFileSync, cpSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
@@ -242,7 +243,7 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
     .then(module => module.default)
     .catch(error => { if (error.code !== "ERR_MODULE_NOT_FOUND") throw error; });
   const finderExtension = new InterfaceFinderExtension({
-    componentRoot: app.isPackaged ? path.join(process.resourcesPath, "offline-runtime") : e2eUserDataPath ? path.join(userDataPath, "finder-component-test") : undefined,
+    componentRoot: app.isPackaged ? bundledFinderComponentRoot(userDataPath, process.resourcesPath) : e2eUserDataPath ? path.join(userDataPath, "finder-component-test") : undefined,
     bundledFinder: app.isPackaged || existsSync(path.join(bundledFinderRoot, "resources", "app.asar"))
       ? createBundledFinder(bundledFinderRoot, bundledFinderLock)
       : undefined,
@@ -285,7 +286,7 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
   });
   await networkDiagnostics.initialize();
   const onnxComponent = app.isPackaged ? createOnnxInstaller(
-    path.join(process.resourcesPath, "offline-runtime", "onnxruntime"),
+    path.join(process.resourcesPath, "rt", "onnxruntime"),
     net.fetch.bind(net),
   ) : undefined;
   if (onnxComponent) process.env.NGR_ONNX_COMPONENT_DIRECTORY = onnxComponent.directory;
