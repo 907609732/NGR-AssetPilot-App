@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import AdmZip from "adm-zip";
 import { projectRoot } from "./project-env.mjs";
 
 export async function prepareOfflineRuntime() {
@@ -24,7 +25,16 @@ export async function prepareOfflineRuntime() {
   if (digest.digest("hex") !== hash) throw Error("Invalid Finder runtime checksum");
   await fs.mkdir(target, { recursive: true });
   const prefix = "quick-interface-finder-0.7.5/resources/";
-  execFileSync("tar.exe", ["-xf", zip, "-C", target, "--strip-components", "2", prefix + "worker", prefix + "media-tools"], { stdio: "inherit" });
+  const archive = new AdmZip(zip);
+  for (const entry of archive.getEntries()) {
+    if (entry.isDirectory || !entry.entryName.startsWith(prefix)) continue;
+    const relative = entry.entryName.slice(prefix.length);
+    if (!relative.startsWith("worker/") && !relative.startsWith("media-tools/")) continue;
+    const output = path.resolve(target, relative);
+    if (!output.startsWith(target + path.sep)) throw Error("Invalid Finder runtime entry");
+    await fs.mkdir(path.dirname(output), { recursive: true });
+    await fs.writeFile(output, entry.getData());
+  }
   for (const file of ["worker/python.exe", "worker/main.py", "media-tools/ffmpeg.exe", "media-tools/ffprobe.exe"]) {
     await fs.access(path.join(target, file));
   }
