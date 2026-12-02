@@ -1,9 +1,9 @@
 {
   "repository": "907609732/lingtu-interface-finder",
-  "commit": "883523f86df2df14d145e5c3b848912a8a50409a",
+  "commit": "e169e46760a15739b005344605afefd2e9de1ef6",
   "version": "0.7.8",
   "hostApi": 1,
-  "bytes": 23615234,
-  "sha256": "7834fa830e46062f4b66f93d8ecb068964d75dd12c44d46291f65eabc6f729cf",
-  "artifactCommit": "a18e1933e80547374191e47e2709af6e53a6e7e7"
+  "bytes": 25702025,
+  "sha256": "d6b24dbf7a2b56a01d758d1dffa9c6cba93f869d8e53f268d41342fa72753d9a",
+  "artifactCommit": "5af211fd1d0cfe3fffaa28ea6ab0fb6ceeefafc6"
 }
