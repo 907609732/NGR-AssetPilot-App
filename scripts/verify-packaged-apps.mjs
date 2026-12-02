@@ -162,10 +162,10 @@ async function verifyTarget(target) {
     assert.equal(state.credentials.available, true);
     assert.equal(state.credentials.configured, false);
     assert.equal(typeof state.model.ready, "boolean");
-    assert.equal(state.offlineTranslationStatus.ready, false, "隔离的基础包不应预装离线翻译推理组件");
+    assert.equal(state.offlineTranslationStatus.ready, false, "新安装只缺少翻译模型");
     await assert.rejects(
       window.evaluate(() => window.ngrDesktop.offlineTranslation.translate({ text: "下载按钮", from: "zh", to: "en" })),
-      /onnxruntime-node-1\.30\.0\.tgz/,
+      /请先安装离线翻译模型/,
     );
     assert.deepEqual(state.apiSettingsPlacement, {
       aiInApi: true,

@@ -242,7 +242,7 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
     .then(module => module.default)
     .catch(error => { if (error.code !== "ERR_MODULE_NOT_FOUND") throw error; });
   const finderExtension = new InterfaceFinderExtension({
-    componentRoot: e2eUserDataPath ? path.join(userDataPath, "finder-component-test") : undefined,
+    componentRoot: app.isPackaged ? path.join(process.resourcesPath, "offline-runtime") : e2eUserDataPath ? path.join(userDataPath, "finder-component-test") : undefined,
     bundledFinder: app.isPackaged || existsSync(path.join(bundledFinderRoot, "resources", "app.asar"))
       ? createBundledFinder(bundledFinderRoot, bundledFinderLock)
       : undefined,
@@ -285,7 +285,7 @@ export async function runDesktopApp({ edition = "dev" } = {}) {
   });
   await networkDiagnostics.initialize();
   const onnxComponent = app.isPackaged ? createOnnxInstaller(
-    path.join(userDataPath, "components", "onnxruntime"),
+    path.join(process.resourcesPath, "offline-runtime", "onnxruntime"),
     net.fetch.bind(net),
   ) : undefined;
   if (onnxComponent) process.env.NGR_ONNX_COMPONENT_DIRECTORY = onnxComponent.directory;
