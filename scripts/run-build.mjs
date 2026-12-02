@@ -1,3 +1,4 @@
+import { prepareOfflineRuntime } from "./prepare-offline-runtime.mjs";
 import childProcess from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -70,8 +71,7 @@ try {
     return null;
   });
   if (!releasePolicy.offlineTranslationOnly) prepareManagedProviderConfig({ required: edition === "prod" });
-  childProcess.execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-    path.join(projectRoot, "scripts", "prepare-offline-runtime.ps1")], { cwd: projectRoot, stdio: "inherit" });
+  await prepareOfflineRuntime();
   safelyResetOutput(artifactDirectory);
   if (extensionReport) {
     for (const name of ["extension-report.json", "extension-release-notes.md"]) fs.copyFileSync(path.join(extensionReportDirectory, name), path.join(artifactDirectory, name));
